@@ -1,0 +1,7 @@
+{
+  "questions": 500,
+  "past": 100,
+  "names": 150,
+  "skipCategories": "health|medical|hospital|clinic|dental|legal|law|politic|religio|spiritual|insurance|loan|invest|crypto|funeral|adult|alcohol|tobacco|gambl|의료|병원|치과|건강|질환|의약|법률|정치|종교|보험|대출|투자|암호화폐|장례|성인",
+  "skipQuestions": "병원|치과|의원|수술|시술|약 |약은|질환|증상|치료|변호사|소송|이혼|대출|보험|투자|주식|코인|가상 자산|종교|정치|대통령|정당|장례|요양|임신|다이어트|술 |담배|지도자|독재|전쟁|세금|환급|금리|예적금|적금|은행"
+}

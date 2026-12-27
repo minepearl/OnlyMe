@@ -1,0 +1,40 @@
+name: 매주 새 데이터로 다시 만들기
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+  schedule:
+    # 한국 시간 월, 화 오전 9시 23분. 일요일에는 GenRank 호출 한도가 줄고 측정이 진행 중이라 피한다.
+    - cron: '23 0 * * 1,2'
+permissions: { contents: write, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: false }
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: { name: github-pages, url: '${{ steps.deploy.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - uses: actions/cache@v4
+        with: { path: .cache, key: 'genrank-${{ github.run_id }}', restore-keys: genrank- }
+      - name: GenRank 데이터 받기
+        # 받지 못하면 저장소에 있는 지난 데이터로 만들고, 화면이 지난 데이터라고 알린다.
+        continue-on-error: true
+        env: { GENRANK_API_KEY: '${{ secrets.GENRANK_API_KEY }}' }
+        run: npm run fetch
+      - id: pages
+        uses: actions/configure-pages@v5
+      - run: npm run build
+        env: { SITE_URL: '${{ steps.pages.outputs.base_url }}', REPO_URL: '${{ github.server_url }}/${{ github.repository }}' }
+      - name: 새 데이터 저장
+        run: |
+          git add data/rooms.json data/weeks && git diff --cached --quiet && exit 0
+          git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
+          git commit -m "이번 주 새 문제" && git push
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+      - id: deploy
+        uses: actions/deploy-pages@v4

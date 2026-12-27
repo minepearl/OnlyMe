@@ -1,0 +1,109 @@
+@font-face{font-family:Gugi;src:url(gugi.woff2) format("woff2");font-display:swap}
+/* 용의자 줄세우기: 살구빛 벽, 검은 키재기 선, 하얀 번호판. 파랑은 '나'에게만 쓴다. */
+:root{--wall:#ff9b7a;--ink:#17151c;--paper:#fff;--me:#1f3bff;--pale:#ffe9e0;--soft:#625a63;--line:#dcd3d0;color-scheme:light;
+  --big:Gugi,"IBM Plex Sans KR",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.6 "IBM Plex Sans KR","Apple SD Gothic Neo","Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere;overflow-x:clip}
+h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}
+a{color:inherit;text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--me);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:980px;margin:0 auto;padding:0 18px}
+.notice{background:var(--ink);color:#fff;font-size:15px;padding:9px 0}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px}
+.top a{text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+.top b{font:400 22px/1 var(--big)}.top nav{display:flex;gap:18px;font-weight:600;font-size:16px}
+h1{font:400 clamp(31px,7.6vw,58px)/1.22 var(--big);letter-spacing:-.02em}
+h2{font-weight:700;font-size:clamp(22px,3.6vw,30px);line-height:1.35;letter-spacing:-.02em}
+h3{font-weight:700;font-size:18px;line-height:1.45}
+.lead{font-size:18px;max-width:36em;margin-top:10px}
+.head{padding-block:14px 20px}
+
+.wall{background:var(--wall);border-block:3px solid var(--ink);position:relative;overflow:hidden}
+.wall::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(to bottom,transparent 0 33px,var(--ink) 33px 35px);opacity:.9}
+.wall .wrap{position:relative}
+.lineup{display:grid;grid-template-columns:repeat(var(--cols,7),minmax(0,1fr));gap:4px;padding-top:46px;align-items:end;justify-items:center}
+.lineup li{width:100%;max-width:112px;position:relative;text-align:center}
+.lineup svg{display:block;width:100%;height:auto;overflow:visible}
+.lineup .n{font:400 21px/1 var(--big);fill:var(--ink);text-anchor:middle}
+.lineup li.me .plate{fill:var(--me)}.lineup li.me .n{fill:#fff}
+.lineup li.out svg{visibility:hidden}
+.lineup li.out::after{content:attr(data-name);position:absolute;left:0;right:0;bottom:10px;background:var(--ink);color:#fff;font-size:clamp(11px,2.6vw,14px);font-weight:600;line-height:1.3;padding:5px 2px;overflow-wrap:anywhere}
+.lineup .heat{white-space:nowrap;position:absolute;top:-28px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;font-weight:700;font-size:14px;line-height:22px;min-width:24px;padding:0 6px;border-radius:11px}
+.lineup li.leaving:not(.me) svg{animation:leave .7s .5s ease-in forwards}
+.lineup.many{row-gap:30px}.lineup.many li svg .n{font-size:26px}.lineup.many li.leaving:not(.me) svg{animation-name:fade}@keyframes fade{to{opacity:0}}
+.lineup li.caught svg{animation:caught .5s .2s ease-out backwards}@keyframes caught{0%{transform:translateY(0)}35%{transform:translateY(-16px)}to{transform:none}}
+@keyframes leave{40%{transform:translateY(-8px)}to{transform:translateY(130%)}}
+
+.board{padding-block:22px 44px}
+.meta{display:flex;justify-content:space-between;gap:12px;font-size:15px;color:var(--soft);font-weight:500;margin-bottom:6px}
+button,.btn{font:600 17px/1.25 "IBM Plex Sans KR",sans-serif;color:var(--ink);background:#fff;border:2px solid var(--ink);min-height:48px;padding:10px 18px;cursor:pointer;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+button:hover,.btn:hover{background:var(--pale)}
+.go{background:var(--ink);color:#fff}.go:hover{background:var(--me);border-color:var(--me)}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.pickers{display:flex;flex-wrap:wrap;gap:12px 18px;margin-top:18px}
+.pickers label{font-weight:600;font-size:16px;display:flex;align-items:center;gap:8px}
+select{font:600 16px/1.2 "IBM Plex Sans KR",sans-serif;min-height:46px;padding:0 12px;border:2px solid var(--ink);border-radius:4px;background:#fff;color:var(--ink);max-width:230px}
+.words{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px;margin-top:18px}
+.words button{min-height:62px;font-size:19px;position:relative}
+.words button[aria-pressed=true]{background:var(--me);border-color:var(--me);color:#fff}
+.words button i{font:400 17px/28px var(--big);width:28px;height:28px;background:#fff;color:var(--me);border-radius:50%;margin-right:10px;flex:none}
+.clock{height:8px;background:var(--pale);margin-top:18px;border-radius:4px;overflow:hidden}.clock div{height:100%;background:var(--ink);transform-origin:left}
+.said{margin-top:16px;border-top:2px solid var(--ink)}
+.said li{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:4px 18px;padding:12px 0;border-bottom:1px solid var(--line);align-items:center}
+.said .ans{font-weight:600;font-size:18px;line-height:1.4}.said .ans em{font-style:normal;color:var(--soft);font-weight:400;font-size:15px}
+.said .who{display:flex;flex-wrap:wrap;gap:6px}
+.who button,.who span{font:400 18px/1 var(--big);min-width:46px;min-height:44px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;border:2px solid var(--ink);border-radius:4px}
+.who .mine{background:var(--me);border-color:var(--me);color:#fff;font:600 15px/1 "IBM Plex Sans KR",sans-serif}
+.who button[aria-pressed=true]{background:var(--ink);color:#fff}
+.who .gone{background:var(--ink);color:#fff;text-decoration:line-through}
+.ask{margin-top:20px;background:var(--pale);padding:18px}
+.ask .acts{margin-top:12px}
+.sheet{border-top-width:1px}.sheet li{grid-template-columns:auto minmax(0,1fr);padding:7px 0}.sheet .who{order:-1;gap:4px;max-width:132px}.sheet .who span{min-width:28px;min-height:28px;padding:0 5px;font-size:15px;border-width:1.5px}.sheet .who .mine{font-size:13px}.sheet .ans{font-size:16px;font-weight:500}
+.log{margin-top:18px;display:grid;gap:10px;cursor:default}
+.talk{display:grid;grid-template-columns:36px minmax(0,auto);justify-content:start;gap:10px;align-items:start;animation:pop .18s ease-out}@keyframes pop{from{transform:scale(.96);opacity:0}}
+.talk b{font:400 18px/32px var(--big);height:36px;border:2px solid var(--ink);text-align:center;background:#fff}
+.talk p{background:var(--pale);padding:6px 14px;max-width:32em;min-height:36px;line-height:1.45;font-size:17px}
+.talk.real p{background:#fff;box-shadow:inset 0 0 0 2px var(--ink);padding:9px 14px}.talk small{display:block;font-size:14px;color:var(--soft);margin-top:3px}
+.talk.me{grid-template-columns:minmax(0,auto) 36px;justify-content:end}.talk.me b{order:2;background:var(--me);border-color:var(--me);color:#fff}.talk.me p{background:var(--me);color:#fff;box-shadow:none}.talk.me small{color:#fff}
+.turn{font-size:15px;font-weight:600;color:var(--soft);text-align:center;padding:4px 0}
+.ask .said li{grid-template-columns:auto minmax(0,1fr);padding:8px 0;gap:4px 12px}.ask .said .who{order:-1;max-width:152px}.ask .said .ans{font-size:17px}
+.other{margin-top:8px}.playing .other{display:none}.other .pickers{margin-top:12px}.ques{font-weight:600;margin-top:14px}
+.way{margin-top:16px}.way h4{margin:0;font-size:17px;font-weight:700}.way .sub{margin-top:2px;font-size:15px}.way .lines{margin-top:8px}
+.jab button small,.acts button small{display:block;font-size:13px;font-weight:500;color:var(--soft);margin-top:2px}.jab button{flex-direction:column}.acts.quiet{margin-top:22px}.acts.quiet button{border-style:dashed}
+.facts{list-style:none;margin:18px 0 0;padding:0;border-top:2px solid var(--ink)}.facts li{padding:14px 0;border-bottom:1px solid var(--line);max-width:44em}.facts b{display:block;font:400 26px/1.25 var(--big);margin-bottom:4px}.rooms.why{margin-top:12px}
+.jab{margin:12px 0 0;display:grid;gap:12px}.jab dt{font-weight:600;font-size:16px}.jab dd.acts{margin:-4px 0 4px;gap:8px}
+.ballot{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:8px;margin-top:14px}.ballot button{display:grid;gap:3px;justify-items:center;padding:9px 4px;min-height:62px}.ballot.many{grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:6px}.ballot.many small{font-size:12px}.ballot b{font:400 24px/1 var(--big)}.ballot small{font-size:14px;font-weight:500}.ballot button[aria-pressed=true]{background:var(--ink);color:#fff}
+.tally{margin:16px 0 0;padding:0;list-style:none;border-top:2px solid var(--ink)}.tally li{display:grid;grid-template-columns:auto 3.2em minmax(0,1fr);gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);animation:pop .18s ease-out}
+.tally b{font:400 20px/40px var(--big);min-width:44px;padding:0 6px;border:2px solid var(--ink);text-align:center}.tally b.mine{background:var(--me);border-color:var(--me);color:#fff;font:600 15px/40px "IBM Plex Sans KR",sans-serif}.tally em{font-style:normal;font-weight:700;font-size:19px}
+.tally .from{display:flex;flex-wrap:wrap;gap:5px}.tally i{font-style:normal;font-size:15px;padding:2px 8px;background:var(--pale);animation:pop .18s ease-out}.tally i.mine{background:var(--me);color:#fff}.tally .lose{background:var(--pale)}.tally .lose i:not(.mine){background:#fff}.tally .lose b:not(.mine){background:var(--ink);color:#fff}
+.playing .band{display:none}.playing #board{min-height:70vh}
+.foot{margin-top:20px}.foot .ask{margin-top:0}.lines{display:grid;gap:8px;margin-top:12px}.lines button{justify-content:flex-start;text-align:left;font-weight:500;line-height:1.45;min-height:54px}
+.result{margin-top:4px}.dare{border:3px solid var(--ink);padding:18px;margin-top:22px;background:var(--pale)}.dare .go{margin-top:14px;width:100%}
+.week{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;border-top:2px solid var(--ink);margin-top:22px;padding-top:14px}.week b{font:400 22px/1.3 var(--big)}
+.result .quote{margin-top:14px;padding:16px 18px;background:var(--pale);font-size:18px}
+.result .quote small{display:block;margin-top:6px;font-size:15px;color:var(--soft)}
+.tale{margin-top:14px;display:grid;gap:6px}
+.cite{font-size:15px;color:var(--soft);margin-top:18px}
+.say{min-height:1.6em;font-weight:600;margin-top:10px}#status:empty{min-height:0;margin:0}
+
+.band{padding:46px 0;border-top:3px solid var(--ink)}
+.band.pale{background:var(--pale)}
+.sub{color:var(--soft);margin-top:6px;max-width:38em}
+.rank{margin-top:20px;display:grid;gap:10px}
+.rank li{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) auto;gap:12px;align-items:center;font-weight:600}
+.rank .bar{height:26px;background:var(--ink)}.rank li:first-child .bar{background:var(--wall);outline:2px solid var(--ink);outline-offset:-2px}
+.rooms{margin-top:18px;border-top:2px solid var(--ink)}
+.rooms li{border-bottom:1px solid var(--line)}.rooms li .cite{margin:-4px 0 14px}.rooms li .cite a{display:inline;padding:0;font-weight:400;text-decoration:underline}.rooms.why a{display:block}.rooms.why a span{display:block;margin-top:2px}.rooms.why .cite a{display:inline}
+.rooms a{display:flex;justify-content:space-between;gap:16px;padding:13px 0;text-decoration:none;font-weight:600;min-height:48px;align-items:center}
+.rooms a:hover{text-decoration:underline}.rooms span{color:var(--soft);font-weight:400;font-size:15px;flex:none}
+.how{counter-reset:s;margin-top:18px;display:grid;gap:14px;max-width:42em}
+.how li{counter-increment:s;display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:start}
+.how li::before{content:counter(s);font:400 20px/38px var(--big);height:40px;border:2px solid var(--ink);text-align:center;background:#fff}
+details summary{cursor:pointer;font-weight:700;min-height:48px;display:flex;align-items:center}
+table{border-collapse:collapse;width:100%;margin-top:8px}td,th{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600;width:9.5em}
+footer{background:var(--ink);color:#fff;padding:34px 0 44px;font-size:15px}footer p+p{margin-top:8px}footer .src{font-size:18px;font-weight:700}
+@media(max-width:360px){.rooms a{display:block}.rooms a span{display:block}.rank li{gap:8px;font-size:15px}.wrap{padding-inline:14px}}
+@media(max-width:600px){#board>.result .said li,#board>div>.said li{grid-template-columns:minmax(0,1fr)}.words{grid-template-columns:1fr 1fr}.words button{padding:8px 6px;font-size:17px}.words button:last-child{grid-column:1/-1}.lineup{gap:2px}.wall .wrap{padding:0 8px}.top nav{gap:14px;font-size:15px}.rank li{grid-template-columns:minmax(0,7.5em) minmax(0,1fr) auto}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.lineup li.leaving:not(.me) svg{visibility:hidden}}
