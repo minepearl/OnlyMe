@@ -98,7 +98,7 @@ const meta = right => el('p', { className: 'meta' }, el('span', {}, `${G.daily ?
 function next(opening) {
   G.at++; G.q = G.puzzles[G.at]; G.view = shuffle([0, 1, 2, 3, 4], G.r); G.lines = null
   if (B.preview) G.lines = JSON.parse($('#LINES').textContent)[G.q.slug] ?? null
-  else G.ready = fetch(`${B.base}lines/${G.q.slug}.json`).then(r => r.ok ? r.json() : null).then(l => { if (l) G.lines = l }).catch(() => {})
+  else G.ready = fetch(`${B.base}lines/${G.q.slug}.json${B.v ?? ''}`).then(r => r.ok ? r.json() : null).then(l => { if (l) G.lines = l }).catch(() => {})
   store.set({ seen: [...new Set([...store.get().seen, G.q.slug])].slice(-2000) })
   stand(G.players); if (G.net) return; pickWords(25, opening); if (!opening) top()
 }
@@ -117,10 +117,9 @@ function countdown(seconds, done) {
 function pickWords(seconds, opening, ok = answered) {
   const time = el('div'), start = () => { document.body.classList.add('playing'); time.replaceChildren(countdown(seconds, () => { while (pick.length < 3) pick.push(G.view.find(w => !pick.includes(w))); ok(pick, true) })) }
   const pick = [], words = el('div', { className: 'words' }), say = el('p', { className: 'say', 'aria-live': 'polite' })
-  const draw = () => words.replaceChildren(...G.view.map(w => {
-    const i = pick.indexOf(w)
-    return el('button', { type: 'button', 'aria-pressed': i >= 0, on: () => { if (!time.firstChild) start(); if (i >= 0) pick.splice(i, 1); else if (pick.length < 3) pick.push(w); draw() } }, i >= 0 && el('i', {}, i + 1), G.q.words[w])
-  }))
+  const keys = G.view.map(w => el('button', { type: 'button', on: () => { if (!time.firstChild) start(); const i = pick.indexOf(w); if (i >= 0) pick.splice(i, 1); else if (pick.length < 3) pick.push(w); draw() } }))
+  const draw = () => keys.forEach((b, k) => { const i = pick.indexOf(G.view[k]); b.setAttribute('aria-pressed', i >= 0); b.replaceChildren(...(i >= 0 ? [el('i', {}, i + 1)] : []), G.q.words[G.view[k]]) })
+  words.append(...keys)
   const done = () => { if (pick.length < 3) say.textContent = `${3 - pick.length}개 더 골라 주세요.`; else { clearInterval(timer); ok(pick) } }
   draw(); if (!opening) start()
   const streak = store.get().streak, kids = [meta(), opening && streak?.n > 0 && streak.date === kst(-1) && el('p', { className: 'sub' }, `${streak.n}일 연속으로 살아남는 중이에요.`), el('h2', {}, G.q.text), el('p', { className: 'sub' }, 'AI라면 어떤 순서로 말할까요? 먼저 말할 것 같은 순서로 3개를 누르세요.'), words, time,
@@ -303,10 +302,11 @@ const ballot = (m, target, seconds) => new Promise(ok => {
   const h = heat(G.votes), list = alive().filter(p => !p.me), done = () => { clearInterval(seconds && timer); m.foot.replaceChildren(); ok(pick) }
   let pick = target ?? list.filter(bot).sort((a, b) => (h.get(b) ?? 0) - (h.get(a) ?? 0))[0]
   const row = el('div', { className: `ballot${list.length > 8 ? ' many' : ''}` }), go = el('button', { type: 'button', className: 'go', on: done })
-  const who = el('p', { className: 'sub', 'aria-live': 'polite' })
+  const who = el('p', { className: 'sub', 'aria-live': 'polite' }), seats = list.map(p => el('button', { type: 'button', className: p.human ? 'mate' : '', 'aria-label': `${p.no}번 ${p.name}, 의심하는 AI ${h.get(p) ?? 0}명`, on: () => { pick = p; fill() } }, few() && head(p), el('b', {}, p.no), el('small', {}, p.human ? `${p.name} ${h.get(p) ?? 0}` : `의심 ${h.get(p) ?? 0}`)))
+  row.append(...seats)
   const fill = () => {
     const by = G.votes.filter(v => v.to === pick).map(v => `${v.from.no}번`); who.textContent = by.length ? `${pick.no}번을 의심하는 AI: ${by.join(', ')}` : `${pick.no}번을 의심하는 AI는 아직 없어요.`
-    row.replaceChildren(...list.map(p => el('button', { type: 'button', className: p.human ? 'mate' : '', 'aria-pressed': p === pick, 'aria-label': `${p.no}번 ${p.name}, 의심하는 AI ${h.get(p) ?? 0}명`, on: () => { pick = p; fill() } }, few() && head(p), el('b', {}, p.no), el('small', {}, p.human ? `${p.name} ${h.get(p) ?? 0}` : `의심 ${h.get(p) ?? 0}`))))
+    seats.forEach((b, i) => b.setAttribute('aria-pressed', list[i] === pick))
     go.textContent = `${pick.no}번에게 투표하기`
   }
   fill(); m.choose(el('div', { className: 'ask' }, el('h3', {}, '누구에게 투표할까요?'), el('p', { className: 'sub' }, `지금 당신을 의심하는 AI는 ${h.get(G.me) ?? 0}명이에요. 표를 가장 많이 받은 쪽이 쫓겨나고, 동점이면 남들과 더 다르게 답한 쪽이 나가요.`), seconds && countdown(seconds, done), row, who, el('div', { className: 'acts' }, go)))

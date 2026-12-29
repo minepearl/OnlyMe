@@ -1,6 +1,7 @@
 // data/rooms.json → dist/ 정적 사이트
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { oddest } from '../src/engine.js'
 import { card } from '../lib/card.mjs'
@@ -9,6 +10,10 @@ import { CAST, castDefs, habit, lookOf } from '../lib/cast.mjs'
 const root = fileURLToPath(new URL('..', import.meta.url)), out = path.resolve(root, process.env.OUT_DIR || 'dist'), dir = path.resolve(process.env.DATA_DIR || path.join(root, 'data'))
 const R = JSON.parse(await readFile(path.join(dir, 'rooms.json'), 'utf8')), figures = (await readFile(path.join(root, 'src/figures.svg'), 'utf8')).replace('</defs>', castDefs + '</defs>')
 const SITE = (process.env.SITE_URL || 'http://localhost:4173').replace(/\/$/, ''), REPO = process.env.REPO_URL, live = R.status === 'live'
+// 파일 주소 끝에 내용으로 만든 표시를 붙인다. 업데이트 직후에 새 페이지가 브라우저에 남은 옛 코드와 섞이지 않게.
+const CODE = ['style.css', 'game.js', 'engine.js', 'voice.js', 'net.js', 'peerjs.min.js'], hash = createHash('sha1').update(JSON.stringify(R))
+for (const f of CODE) hash.update(await readFile(path.join(root, 'src', f)))
+const V = '?v=' + hash.digest('hex').slice(0, 8)
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const [y, m, d] = R.week.split('-').map(Number), week = `${y}년 ${m}월 ${d}일 시작 주`
 const gr = { q: s => `https://www.genrank.com/ko-kr/q/${encodeURIComponent(s)}`, c: k => `https://www.genrank.com/ko-kr/c/${encodeURIComponent(k)}` }
@@ -59,13 +64,13 @@ function page({ file, title, desc, main, og, play = true, index = true, kind = '
 <meta property="og:type" content="website"><meta property="og:locale" content="ko_KR"><meta property="og:site_name" content="온리미"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${esc(url)}">
 <meta property="og:image" content="${SITE}/og/${og.name}.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="${r}icon.svg" type="image/svg+xml"><link rel="preload" href="${r}gugi.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="${r}style.css">${json ? `<script type="application/ld+json">${JSON.stringify(json).replace(/</g, '\\u003c')}</script>` : ''}</head>
-<body data-base="${r}" data-home="${r}index.html" data-rooms="${r}weeks/rooms-${R.week}.json" data-page="${kind}" data-cast="${looks}"${process.env.BROKER ? ` data-broker="${esc(process.env.BROKER)}"` : ''}>${figures.trim()}
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="${r}style.css${V}">${json ? `<script type="application/ld+json">${JSON.stringify(json).replace(/</g, '\\u003c')}</script>` : ''}</head>
+<body data-base="${r}" data-home="${r}index.html" data-rooms="${r}weeks/rooms-${R.week}.json${V}" data-v="${V}" data-page="${kind}" data-cast="${looks}"${process.env.BROKER ? ` data-broker="${esc(process.env.BROKER)}"` : ''}>${figures.trim()}
 ${live ? `<div class="notice" id="late" data-week="${R.week}" hidden><p class="wrap">새 답변을 아직 받지 못해 ${week}의 문제로 놀고 있어요.</p></div>` : `<div class="notice"><p class="wrap">미리보기라 문제가 ${R.puzzles.length}개뿐이에요. 답과 설명은 모두 ${week} 실제 AI 답변이에요.</p></div>`}
 <header class="wrap top"><a href="${r}index.html"><b>온리미</b></a><nav><a href="${r}human.html">가장 사람 같은 AI</a><a href="${r}how.html">규칙</a></nav></header>
 ${main(r)}
 <footer><div class="wrap"><p class="src">출처: <a href="https://www.genrank.com/ko-kr">GenRank.com</a></p><p>${week}에 AI 여섯 곳이 실제로 한 답변이에요. 게임에 쓰려고 이름 다섯 개만 추려, 먼저 말한 순서로 놓았어요. 좋은 순서나 인기 순위가 아니에요.</p><p>캐릭터는 답변에서 센 말버릇을 보고 새로 그렸어요. 각 회사와는 관계없어요.</p>${REPO ? `<p><a href="${esc(REPO)}">GitHub에서 코드 보기</a></p>` : ''}</div></footer>
-${play ? `<script type="module" src="${r}game.js"></script>` : ''}</body></html>` })
+${play ? `<script type="module" src="${r}game.js${V}"></script>` : ''}</body></html>` })
 }
 const roomList = (list, r) => `<ul class="rooms">${list.map(p => `<li><a href="${r}q/${p.slug}.html">${esc(p.text)}<span>${esc(R.cats[p.leaf] ?? R.cats[p.cat] ?? '')}</span></a></li>`).join('')}</ul>`
 const ranks = `<ol class="rank">${board.map(b => `<li><span>${esc(b.name)}</span><div class="bar" style="width:${Math.max(1, b.n / human.n * 100)}%"></div><span>${b.n}번</span></li>`).join('')}</ol>`
@@ -105,14 +110,15 @@ page({ file: 'friend.html', index: false, kind: 'friend', title: '친구가 진�
 page({ file: 'how.html', title: '온리미 규칙', desc: '사람 한 명이 진짜 AI들 사이에 숨는 게임의 규칙과, AI들이 의심하는 방법.', og: { name: 'how', text: '사람 한 명 대 AI 여섯', me: 0 }, play: false,
   main: r => `<main><div class="wrap head"><h1>규칙</h1><p class="lead">다섯 라운드 동안 매번 가장 사람 같은 참가자가 쫓겨나요. 끝까지 남으면 당신이 최후의 AI예요.</p></div><div class="wrap board"><h2>AI는 이렇게 의심해요</h2><ol class="how"><li><p>상대는 실제 AI의 답이에요. 새로 지어내지 않고, GenRank.com이 이번 주에 받아 둔 답변에서 이름 다섯 개의 순서만 가져와요.</p></li><li><p>AI도 누가 사람인지 증거는 없어요. 그래서 자기 답과도, 다른 모두의 답과도 가장 동떨어진 참가자에게 한 표를 던져요. 틀린 의심이라 진짜 AI도 자주 쫓겨나니, 그걸 이용하세요. 표를 많이 받은 쪽이 나가고, 동점이면 전체와 더 다른 쪽이 나가요. 여러 명이 나가는 큰 방에서는 한두 표는 세지 않아요.</p></li><li><p>왜 말했냐, 왜 그 등수로 찍었냐, 왜 빼놨냐고 따질 수 있어요. 말한 걸 따지면 그 이름을 뺀 AI가, 등수를 따지면 다른 등수로 찍은 AI가, 빼놓은 걸 따지면 그 이름을 말한 AI가 편들어요. 상대와 똑같이 한 AI는 발끈해서 당신을 의심해요. 회의에서 한마디도 안 한 참가자에게는 왜 말이 없냐고 찌를 수 있어요.</p></li><li><p>대놓고 따지는 대신 사내 익명 게시판에 글을 써도 돼요. 발끈하는 AI가 없는 대신 효과가 절반이고, 회의에서는 가만히 있은 것으로 보여요.</p></li></ol>
 <h2 style="margin-top:40px">회의에서 누가 하는 말인가요?</h2><p>테두리가 있는 말풍선은 GenRank.com이 받아 둔 AI 답변에서 그대로 옮긴 문장이에요. "왜 그것부터 말했어?" 같은 나머지 대사는 답의 순서를 비교해 게임이 만든 말이에요. 말투는 그 AI가 이번 주 답변에서 보인 말버릇을 따라 했어요.</p><p class="sub">추궁받으면 이름을 가린 설명 두 개가 나와요. 맞는 설명을 대면 진짜 AI와 똑같이 말한 셈이라 의심이 크게 줄고, 다른 이름의 설명을 대거나 20초 안에 말하지 못하면 커져요. 같은 이름을 말한 참가자에게 떠넘길 수도 있어요.</p>
-<h2 style="margin-top:40px">친구랑 같이 하기</h2><p>방을 만들면 숫자 다섯 개짜리 코드가 나와요. 친구가 그 코드를 넣으면 AI 여섯 사이에 둘이 함께 숨어요. 매 라운드 한 명씩 돌아가며 누군가를 몰아가고, 투표는 동시에 해요. 친구를 찔러도 돼요. 익명 게시판에는 AI도 매 라운드 글을 하나씩 써서, 나를 저격한 글이 친구 글인지 AI 글인지는 판이 끝나야 알 수 있어요. 한 명이 들키면 남은 사람이 이기고, 다섯 라운드를 둘 다 버티면 공동 승리예요.</p><p class="sub">두 기기가 바로 이어지고 게임 서버는 없어요. 코드로 서로를 찾는 순간에만 PeerJS의 공개 서버를 써요. 이름과 대화는 어디에도 저장하지 않아요.</p>
+<h2 style="margin-top:40px">친구랑 같이 하기</h2><p>방을 만들면 숫자 다섯 개짜리 코드가 나와요. 친구가 그 코드를 넣으면 AI 여섯 사이에 둘이 함께 숨어요. 매 라운드 한 명씩 돌아가며 누군가를 몰아가고, 투표는 동시에 해요. 친구를 찔러도 돼요. 익명 게시판에는 AI도 매 라운드 글을 하나씩 써서, 나를 저격한 글이 친구 글인지 AI 글인지는 판이 끝나야 알 수 있어요. 한 명이 들키면 남은 사람이 이기고, 다섯 라운드를 둘 다 버티면 공동 승리예요.</p><p class="sub">두 기기가 바로 이어지고 게임 서버는 없어요. 코드로 서로를 찾을 때 PeerJS의 공개 서버를 써요. 바로 이어지지 않는 인터넷에서는 고른 것과 대화를 암호로 잠가 그 서버로 주고받아요. 이름과 대화는 저장하지 않아요.</p>
 <h2 style="margin-top:40px">방 크기</h2><p>AI는 6명, 12명, 24명 가운데 고를 수 있어요. 여섯이 넘으면 같은 AI의 지난 3주 답이 다른 참가자로 들어와요.</p><p class="cite">데이터 출처: <a href="https://www.genrank.com/ko-kr">GenRank.com</a>, ${week}</p><p class="cite">글꼴: <a href="${r}licenses/OFL-Gugi.txt">Gugi</a>, <a href="${r}licenses/OFL-IBMPlexSansKR.txt">IBM Plex Sans KR</a> (SIL Open Font License). 친구 방 연결: <a href="${r}licenses/PEERJS-LICENSE.txt">PeerJS</a> (MIT)</p><div class="acts"><a class="btn go" href="${r}index.html">숨으러 가기</a></div></div></main>` })
 page({ file: '404.html', index: false, play: false, title: '없는 페이지예요', desc: '지난주 문제였을 수 있어요.', og: { name: 'index' }, main: () => `<main><div class="wrap head"><h1>여긴 아무도 없어요</h1><p class="lead">지난주 문제였을 수 있어요. <a href="${SITE}/">이번 주 방으로 가기</a></p></div></main>` })
 
 await rm(out, { recursive: true, force: true })
 for (const f of ['og', 'weeks', 'lines']) await mkdir(path.join(out, f), { recursive: true })
 for (const p of pages) { const f = path.join(out, p.file); await mkdir(path.dirname(f), { recursive: true }); await writeFile(f, p.html); if (p.og.text) await writeFile(path.join(out, 'og', p.og.name + '.png'), card(p.og.text, p.og.me)) }
-for (const f of ['style.css', 'game.js', 'engine.js', 'voice.js', 'net.js', 'peerjs.min.js', 'gugi.woff2', 'icon.svg']) await cp(path.join(root, 'src', f), path.join(out, f))
+for (const f of [...CODE, 'gugi.woff2', 'icon.svg']) await cp(path.join(root, 'src', f), path.join(out, f))
+await writeFile(path.join(out, 'game.js'), (await readFile(path.join(root, 'src/game.js'), 'utf8')).replace(/(from '\.\/\w+\.js)'/g, `$1${V}'`))
 for (const [from, to] of [['fonts/OFL-Gugi.txt', 'OFL-Gugi.txt'], ['fonts/OFL-IBMPlexSansKR.txt', 'OFL-IBMPlexSansKR.txt'], ['PEERJS-LICENSE.txt', 'PEERJS-LICENSE.txt']]) await cp(path.join(root, 'assets', from), path.join(out, 'licenses', to))   // 글꼴과 연결 도구를 나눠 줄 때는 라이선스 글도 함께 둔다
 await writeFile(path.join(out, 'weeks', `rooms-${R.week}.json`), JSON.stringify({ week: R.week, models: R.models, puzzles: R.puzzles.map(({ lines, about, odd, ...p }) => p) }))
 for (const p of R.puzzles) if (p.lines) await writeFile(path.join(out, 'lines', p.slug + '.json'), JSON.stringify({ own: p.lines, about: p.about }))

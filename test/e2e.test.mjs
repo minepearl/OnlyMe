@@ -52,12 +52,12 @@ test('받기 → 문제 → 사이트, 심사 기준 가운데 기계로 볼 수
   for (const file of files) {
     const html = await readFile(path.join(env.OUT_DIR, file), 'utf8'), hidden = ['404.html', 'friend.html'].includes(file)
     assert.ok(!html.includes('<script>alert') && !html.includes('<b>질문')); assert.ok(!html.includes(KEY)); assert.ok(!/undefined|NaN/.test(html), file)
-    assert.equal(html.includes('noindex'), hidden, file); assert.equal(html.match(/<h1/g).length, 1, file)
+    assert.equal(html.includes('noindex'), hidden, file); assert.equal(html.match(/<h1/g).length, 1, file); assert.match(html, /style\.css\?v=\w{8}"/)
     assert.match(html, /출처: <a href="https:\/\/www\.genrank\.com/); assert.match(html, /12월 20일 시작 주/)
     if (/^(q|c)\//.test(file)) assert.match(html, /genrank\.com\/ko-kr\/(q|c)\/[^"]+"/, file)
     assert.ok(!/AI 기반|한눈에|인사이트|스마트한/.test(html)); assert.ok(!/\p{Extended_Pictographic}/u.test(html), file)
     titles.add(html.match(/<title>(.*?)</)[1]); const og = html.match(/og:image" content="https:\/\/example\.test\/app\/([^"]+)"/)[1]; assert.ok(existsSync(path.join(env.OUT_DIR, og)), og)
-    for (const [, h] of html.matchAll(/(?:href|src)="([^"#]+?\.(?:html|css|js|svg|woff2))"/g)) if (!h.startsWith('http')) assert.ok(existsSync(path.join(env.OUT_DIR, path.dirname(file), h)), `${file} → ${h}`)
+    for (const [, h] of html.matchAll(/(?:href|src)="([^"#]+?\.(?:html|css|js|svg|woff2))(?:\?v=\w+)?"/g)) if (!h.startsWith('http')) assert.ok(existsSync(path.join(env.OUT_DIR, path.dirname(file), h)), `${file} → ${h}`)
   }
   assert.equal(titles.size, files.length, '제목이 쪽마다 다르다')
 })
