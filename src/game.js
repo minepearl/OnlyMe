@@ -1,4 +1,6 @@
-import { rng, shuffle, suspect, accuse, excuse, strange, sway, mask, tally, plan } from './engine.js'
+import { rng, shuffle, stance, suspect, accuse, crowd, excuse, strange, sway, mask, tally, plan } from './engine.js'
+import { PLAIN, POST, VOICES } from './voice.js'
+import { hostRoom, joinRoom, trouble } from './net.js'
 
 const $ = (s, el = document) => el.querySelector(s)
 const el = (tag, props = {}, ...kids) => {
@@ -38,24 +40,26 @@ const status = (t, retry) => { const s = $('#status'); if (!s) return; s.textCon
 const enter = start => load().then(start, () => status('문제를 가져오지 못했어요.', () => enter(start)))
 
 // ── 줄 세우기 ──
-function figure(p) {
-  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg')
-  svg.setAttribute('viewBox', '0 0 90 150'); svg.setAttribute('aria-hidden', 'true')
-  for (const id of [p.me ? (p.out ? 'bare' : 'human') : 'ai', 'plate']) {
-    if (id === 'plate' && p.me) { const r = document.createElementNS(NS, 'rect'); for (const [k, v] of Object.entries({ x: 17, y: 102, width: 56, height: 34, stroke: '#17151c', 'stroke-width': 3, class: 'plate' })) r.setAttribute(k, v); svg.append(r); continue }
-    const u = document.createElementNS(NS, 'use'); u.setAttribute('href', '#' + id); svg.append(u)
-  }
-  const t = document.createElementNS(NS, 'text'); t.setAttribute('x', 45); t.setAttribute('y', 127); t.setAttribute('class', 'n'); t.textContent = p.no; svg.append(t)
-  return svg
-}
+const NS = 'http://www.w3.org/2000/svg', LOOK = (B.cast ?? '').split(',').map(Number)
+const draw = (tag, props, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) e.setAttribute(k, v); e.append(...kids); return e }
+const bot = p => !p.me && !p.human, known = p => bot(p) && !p.mask && LOOK[p.i] >= 0   // 친구 찾기에서는 모두 로봇 가면을 쓴다
+const face = (p, mood = '') => !bot(p) ? (p.out ? 'bare' : 'human') : known(p) ? `c${LOOK[p.i]}${mood}` : 'ai'
+const voice = p => (known(p) && VOICES[LOOK[p.i]]) || PLAIN
+const figure = (p, mood) => draw('svg', { viewBox: '0 0 90 150', 'aria-hidden': 'true' }, draw('use', { href: '#' + face(p, mood) }),
+  !bot(p) ? draw('rect', { x: 17, y: 102, width: 56, height: 34, stroke: '#17151c', 'stroke-width': 3, class: 'plate' }) : draw('use', { href: known(p) ? '#hold' : '#plate' }),
+  draw('text', { x: 45, y: 127, class: 'n' }, p.no))
+const head = (p, mood) => draw('svg', { viewBox: '6 -2 78 78', 'aria-hidden': 'true', class: 'hd' }, draw('use', { href: '#' + face(p, mood) }))
+const few = () => G.players.length <= 8                  // 큰 방에서는 번호만 보여 준다
+const tag = p => few() && !p.mask ? [head(p), String(p.no)] : String(p.no)
+const chip = p => el('span', { className: p.me ? 'mine' : p.human ? 'mate' : p.out ? 'gone' : '' }, p.me ? `${p.no} 나` : p.human ? `${p.no} ${p.name}` : tag(p))
 function stand(players, { heat, leaving = [] } = {}) {
   const many = players.length > 8
   lineup.style.setProperty('--cols', many ? Math.min(9, Math.ceil(players.length / Math.ceil(players.length / 9))) : players.length)
   lineup.classList.toggle('many', many)
   lineup.replaceChildren(...players.map(p => {
-    const gone = p.out && !p.me && !leaving.includes(p)
-    const li = el('li', { className: [p.me && 'me', gone && 'out', leaving.includes(p) && 'leaving', p.me && p.out && 'caught'].filter(Boolean).join(' '), 'data-name': p.out && !p.me ? p.name : p.me ? '나' : '',
-      'aria-label': `${p.no}번${p.me ? ', 나' : ''}${p.out ? `, 쫓겨남${p.me ? '' : ', ' + p.name}` : ''}` }, figure(p))
+    const gone = p.out && bot(p) && !leaving.includes(p)
+    const li = el('li', { className: [p.me && 'me', p.human && !p.me && 'mate', p.week != null && 'old', gone && 'out', leaving.includes(p) && 'leaving', !bot(p) && p.out && 'caught'].filter(Boolean).join(' '), 'data-name': p.me ? '나' : p.out ? p.name : '',
+      'aria-label': `${p.no}번${p.me ? ', 나' : p.mask ? '' : ', ' + p.name}${p.out ? ', 쫓겨남' : ''}` }, figure(p, leaving.includes(p) ? 'h' : ''))
     const h = (!p.out || leaving.includes(p)) && heat?.get(p); if (h) li.append(el('b', { className: 'heat' }, `${h}표`))
     return li
   }))
@@ -84,7 +88,7 @@ function room({ n = 6, cat = '', daily = false, first = null, opening = false })
   if (!puzzles.length) return show(el('h2', {}, D.puzzles.length ? '이 조건에 맞는 문제가 이번 주에는 없어요' : '이번 주 문제가 아직 없어요'), el('p', { className: 'sub' }, D.puzzles.length ? '주제를 전부로 바꾸거나 AI 수를 줄이면 할 수 있어요.' : '새 문제는 매주 월요일 오전에 올라와요.'),
     D.puzzles.length > 0 && el('div', { className: 'acts' }, el('button', { type: 'button', className: 'go', on: () => room({}) }, '전체 문제로 하기')))
   const players = shuffle([{ me: true, name: '나' }, ...bots], r).map((p, id) => ({ ...p, id, no: id + 1 }))
-  G = { n, cat, daily, r, players, puzzles, rounds: Math.min(rounds, puzzles.length), leave, at: -1, mine: [], fooled: [], turned: 0 }
+  G = { n, cat, daily, r, players, puzzles, rounds: Math.min(rounds, puzzles.length), leave, at: -1, mine: [], fooled: [], posts: [] }
   G.me = players.find(p => p.me); next(opening)
 }
 const reply = (p, b) => b.week == null ? p.a[b.i] : p.past[b.week].a[b.i]
@@ -94,9 +98,9 @@ const meta = right => el('p', { className: 'meta' }, el('span', {}, `${G.daily ?
 function next(opening) {
   G.at++; G.q = G.puzzles[G.at]; G.view = shuffle([0, 1, 2, 3, 4], G.r); G.lines = null
   if (B.preview) G.lines = JSON.parse($('#LINES').textContent)[G.q.slug] ?? null
-  else fetch(`${B.base}lines/${G.q.slug}.json`).then(r => r.ok ? r.json() : null).then(l => { if (l) G.lines = l }).catch(() => {})
+  else G.ready = fetch(`${B.base}lines/${G.q.slug}.json`).then(r => r.ok ? r.json() : null).then(l => { if (l) G.lines = l }).catch(() => {})
   store.set({ seen: [...new Set([...store.get().seen, G.q.slug])].slice(-2000) })
-  stand(G.players); pickWords(25, opening); if (!opening) top()
+  stand(G.players); if (G.net) return; pickWords(25, opening); if (!opening) top()
 }
 
 // ── 1. 답 고르기 ──
@@ -110,14 +114,14 @@ function countdown(seconds, done) {
   }, 100)
   return el('div', { className: 'clock', 'aria-hidden': 'true' }, bar)
 }
-function pickWords(seconds, opening) {
-  const time = el('div'), start = () => { document.body.classList.add('playing'); time.replaceChildren(countdown(seconds, () => { while (pick.length < 3) pick.push(G.view.find(w => !pick.includes(w))); answered(pick, true) })) }
+function pickWords(seconds, opening, ok = answered) {
+  const time = el('div'), start = () => { document.body.classList.add('playing'); time.replaceChildren(countdown(seconds, () => { while (pick.length < 3) pick.push(G.view.find(w => !pick.includes(w))); ok(pick, true) })) }
   const pick = [], words = el('div', { className: 'words' }), say = el('p', { className: 'say', 'aria-live': 'polite' })
   const draw = () => words.replaceChildren(...G.view.map(w => {
     const i = pick.indexOf(w)
     return el('button', { type: 'button', 'aria-pressed': i >= 0, on: () => { if (!time.firstChild) start(); if (i >= 0) pick.splice(i, 1); else if (pick.length < 3) pick.push(w); draw() } }, i >= 0 && el('i', {}, i + 1), G.q.words[w])
   }))
-  const done = () => { if (pick.length < 3) say.textContent = `${3 - pick.length}개 더 골라 주세요.`; else { clearInterval(timer); answered(pick) } }
+  const done = () => { if (pick.length < 3) say.textContent = `${3 - pick.length}개 더 골라 주세요.`; else { clearInterval(timer); ok(pick) } }
   draw(); if (!opening) start()
   const streak = store.get().streak, kids = [meta(), opening && streak?.n > 0 && streak.date === kst(-1) && el('p', { className: 'sub' }, `${streak.n}일 연속으로 살아남는 중이에요.`), el('h2', {}, G.q.text), el('p', { className: 'sub' }, 'AI라면 어떤 순서로 말할까요? 먼저 말할 것 같은 순서로 3개를 누르세요.'), words, time,
     say, el('div', { className: 'acts' }, el('button', { type: 'button', className: 'go', on: done }, '이 답으로 숨기'))]
@@ -131,175 +135,226 @@ function answered(pick, late) {
 }
 const heat = votes => { const m = new Map(); for (const v of votes) m.set(v.to, (m.get(v.to) ?? 0) + 1); return m }
 const spoken = a => a.map(w => G.q.words[w]).join(', ')
-function answers(chip) {
+function answers(chip, list = alive()) {
   const groups = new Map()
-  for (const p of alive()) { const k = String(G.ans[p.id]); groups.set(k, [...(groups.get(k) ?? []), p]) }
+  for (const p of list) { const k = String(G.ans[p.id]); groups.set(k, [...(groups.get(k) ?? []), p]) }
   return el('ul', { className: 'said' }, [...groups.values()].sort((a, b) => b.length - a.length).map(g =>
-    el('li', {}, el('p', { className: 'ans' }, spoken(G.ans[g[0].id]), G.ans[g[0].id].length < 3 && el('em', {}, ' 여기까지만 말함')), el('div', { className: 'who' }, g.map(chip)))))
+    el('li', {}, el('p', { className: 'ans' }, G.ans[g[0].id].map((w, i) => el('span', { className: 'rk' }, el('i', { 'aria-label': `${i + 1}등` }, i + 1), G.q.words[w])), G.ans[g[0].id].length < 3 && el('em', {}, ' 여기까지만 말함')), el('div', { className: 'who' }, g.map(chip)))))
 }
-const one = list => list[Math.floor(Math.random() * list.length)]
 const nth = (p, w) => G.ans[p.id].indexOf(w)              // 0이 1등, 없으면 -1
 // 그 이름을 두고 AI가 실제로 한 말
 const sayings = w => (G.lines?.about?.[w] ?? []).map(x => ({ ...x, by: D.models[x.i] }))
 const ownWords = (p, w) => p.week == null ? G.lines?.own?.[p.i]?.[nth(p, w)] : null
-const quoted = by => by ? `${i_ga(by)} 실제로 한 말` : '이 AI가 실제로 한 말'
+const quoted = by => `${i_ga(by)} 실제로 한 말`
 const left = (p, w) => nth(p, w) < 0                       // 세 개 안에 넣지 않은 이름
 const head1 = p => G.q.words[G.ans[p.id][0]]
-const whyWord = (t, w) => left(t, w) ? `${t.no}번, '${G.q.words[w]}' 왜 빼놨어? 인간이야?` : nth(t, w) === 0 ? `${t.no}번, 왜 '${G.q.words[w]}'부터 말했어?` : `${t.no}번, '${G.q.words[w]}' 얘기는 왜 꺼냈어?`
 const ord = i => ['첫', '두', '세'][i] + ' 번째'
 const twin = (p, t) => G.ans[p.id].join() === G.ans[t.id].join()   // 답이 똑같은 두 참가자
-const charge = (by, t, w) => twin(by, t) ? `답이 똑같아서 모르겠네. ${t.no}번, '${G.q.words[w]}' 한번 설명해 봐.` : `${whyWord(t, w)} ${left(t, w) ? `난 ${ord(nth(by, w))}로 말했는데.` : mineWas(by, w)}`
-const mineWas = (p, w) => nth(p, w) < 0 ? '난 넣지도 않았는데.' : `난 ${ord(nth(p, w))}였어.`
+const sort = (t, w) => left(t, w) ? 'left' : 'said'                // 따지는 방법을 정하지 않으면 말한 건 왜 말했냐고, 뺀 건 왜 뺐냐고 묻는다
+const ask = (t, w, kind, v = PLAIN) => { const n = t.no, word = G.q.words[w], at = nth(t, w); return kind === 'rank' ? v.rank(n, word, at + 1) : kind === 'left' ? v.left(n, word) : at === 0 ? v.first(n, word) : v.other(n, word) }
+// 근거: 몇 명이 말했고, 몇 명이 뺐고, 몇 명이 다른 등수에 뒀나. 절반이 안 되면 근거라고 하지 않는다.
+const proof = (t, w, kind, v) => { const c = crowd(t, w, G.ans), n = kind === 'rank' ? c.apart : kind === 'left' ? c.said : c.not; return n * 2 < c.all ? '' : kind === 'rank' ? v.rankProof(n) : kind === 'left' ? n === c.all ? v.all : v.most(n) : n === c.all ? v.alone : v.rest(n) }
+const charge = (by, t, w) => { const v = voice(by), k = nth(by, w), kind = left(t, w) ? 'left' : k < 0 ? 'said' : 'rank'; return twin(by, t) ? v.twin(t.no, G.q.words[w]) : `${ask(t, w, kind, v)} ${proof(t, w, kind, v) || (kind === 'rank' ? v.rankMine(k + 1) : k < 0 ? v.none : v.was(ord(k)))}` }
+// 왜 들켰나: 가장 튄 이름 하나
+const slip = t => {
+  const best = [0, 1, 2, 3, 4].flatMap(w => { const c = crowd(t, w, G.ans); return left(t, w) ? [{ w, c, kind: 'left', n: c.said }] : [{ w, c, kind: 'said', n: c.not }, { w, c, kind: 'rank', n: c.apart - .5 }] }).sort((a, b) => b.n - a.n)[0]
+  const n = Math.ceil(best.n), all = best.c.all, some = n === all ? `다른 ${all}명이 전부` : `다른 ${all}명 중 ${n}명이`, word = `'${G.q.words[best.w]}'`
+  return best.kind === 'left' ? `${some} 말한 ${word} 얘기를 빼놓은 게 컸어요.` : best.kind === 'rank' ? `${some} 다르게 둔 ${word} 얘기를 ${nth(t, best.w) + 1}등으로 찍은 게 컸어요.` : n === all ? `아무도 안 한 ${word} 얘기를 혼자 꺼낸 게 컸어요.` : `${some} 안 넣은 ${word} 얘기를 꺼낸 게 컸어요.`
+}
 
-function excuses(w) {
-  const right = shuffle(sayings(w).map(x => ({ ...x, kind: 'right', shown: x.shown ?? mask(x.text, G.q.words[w], G.q.words) })).filter(x => x.shown))[0]
-  const wrong = shuffle([0, 1, 2, 3, 4].filter(x => x !== w).flatMap(x => sayings(x).map(y => ({ ...y, kind: 'wrong', of: x, shown: y.shown ?? mask(y.text, G.q.words[x], G.q.words) }))).filter(x => x.shown && !x.shown.includes(G.q.words[w]) && x.shown !== right?.shown))[0]
-  const gone = left(G.me, w), other = shuffle(alive().filter(p => !p.me && left(p, w) === gone)).sort((a, b) => Math.abs(nth(a, w) - nth(G.me, w)) - Math.abs(nth(b, w) - nth(G.me, w)))[0]
-  const facts = right && wrong ? shuffle([right, wrong]) : [{ kind: 'plain', shown: gone ? '이름이 많아서 먼저 떠오른 세 개만 말했습니다.' : '여러 자료에서 자주 언급되는 이름이라 골랐습니다.' }]
+function excuses(w, who, r) {
+  const right = shuffle(sayings(w).map(x => ({ ...x, kind: 'right', shown: x.shown ?? mask(x.text, G.q.words[w], G.q.words) })).filter(x => x.shown), r)[0]
+  const wrong = shuffle([0, 1, 2, 3, 4].filter(x => x !== w).flatMap(x => sayings(x).map(y => ({ ...y, kind: 'wrong', of: x, shown: y.shown ?? mask(y.text, G.q.words[x], G.q.words) }))).filter(x => x.shown && !x.shown.includes(G.q.words[w]) && x.shown !== right?.shown), r)[0]
+  const gone = left(who, w), other = shuffle(alive().filter(p => bot(p) && left(p, w) === gone), r).sort((a, b) => Math.abs(nth(a, w) - nth(who, w)) - Math.abs(nth(b, w) - nth(who, w)))[0]
+  const facts = right && wrong ? shuffle([right, wrong], r) : [{ kind: 'plain', shown: gone ? '이름이 많아서 먼저 떠오른 세 개만 말했습니다.' : '여러 자료에서 자주 언급되는 이름이라 골랐습니다.' }]
   const pass = other && { kind: 'pass', other, shown: `${other.no}번도 ${gone ? '빼놨는데' : '말했는데'} 왜 나한테만 그래?` }, honest = (!other || facts.length < 2) && { kind: 'honest', shown: gone ? '아, 깜빡했다.' : '글쎄, 그냥 먼저 떠올랐어.' }
   return [...facts, pass, honest].filter(Boolean)
 }
 
-const shrug = (p, w) => left(p, w) ? `난 '${head1(p)}'부터 떠올랐어. 그게 다야.` : `내 답에선 ${ord(nth(p, w))}였어. 그게 다야.`
+const shrug = (p, w) => left(p, w) ? voice(p).shrugLeft(head1(p)) : voice(p).shrug(ord(nth(p, w)))
 
-async function meeting(late) {
-  const log = el('div', { className: 'log', 'aria-live': 'polite' }), foot = el('div', { className: 'foot' }), h2 = el('h2')
-  const sheet = answers(p => el('span', { className: p.me ? 'mine' : '' }, p.me ? `${p.no} 나` : p.no)); sheet.classList.add('sheet')
-  const on = () => heat(G.votes).get(G.me) ?? 0
-  const why = el('p', { className: 'sub' })
-  const update = () => { stand(G.players, { heat: heat(G.votes) }); const by = G.votes.filter(v => v.to === G.me).map(v => `${v.from.no}번`)
-    why.textContent = `AI는 자기 답과 가장 다르게 답한 참가자를 의심해요.${by.length ? ` 지금 당신을 찍은 건 ${by.length > 6 ? `${by.length}명이에요.` : `${by.join(', ')}이에요.`}` : ''}`; h2.textContent = on() ? `AI ${on()}명이 당신을 의심하고 있어요` : '지금은 아무도 당신을 의심하지 않아요' }
+const you = p => p.me ? '당신' : `${p.name} 님`
+
+// 회의 탁자: 답을 펼쳐 놓고, 말풍선과 고르는 칸을 붙일 자리를 만든다. 혼자 할 때와 둘이 할 때 함께 쓴다.
+function table(late) {
+  const log = el('div', { className: 'log', 'aria-live': 'polite' }), foot = el('div', { className: 'foot' }), h2 = el('h2'), why = el('p', { className: 'sub' })
+  const sheet = answers(chip); sheet.classList.add('sheet')
+  const update = () => {
+    const h = heat(G.votes), n = h.get(G.me) ?? 0, by = G.votes.filter(v => v.to === G.me).map(v => `${v.from.no}번`); stand(G.players, { heat: h })
+    why.textContent = `AI도 증거는 없어요. 다른 답들과 가장 동떨어진 참가자를 의심할 뿐이에요.${by.length ? ` 지금 당신을 찍은 건 ${by.length > 6 ? `${by.length}명이에요.` : `${by.join(', ')}이에요.`}` : ''}`
+    h2.textContent = G.net ? `의심하는 AI: 당신 ${n}명, ${G.mate.name} ${h.get(G.mate) ?? 0}명` : n ? `AI ${n}명이 당신을 의심하고 있어요` : '지금은 아무도 당신을 의심하지 않아요'
+  }
   let hurry; log.addEventListener('click', () => hurry?.())
   const wait = ms => calm ? null : new Promise(ok => { const t = setTimeout(ok, ms); hurry = () => { clearTimeout(t); ok() } })
   const follow = e => { const b = e.getBoundingClientRect(), over = b.bottom - innerHeight + 18, up = b.top - 90; if (over > 0 || up < 0) scrollBy({ top: over > 0 ? Math.min(over, up) : up, behavior: calm ? 'auto' : 'smooth' }) }
-  const spoke = new Set(), put = (p, text, from) => { spoke.add(p); const li = el('div', { className: `talk${p.me ? ' me' : ''}${from ? ' real' : ''}` }, el('b', { 'aria-label': p.me ? '나' : `${p.no}번` }, p.no), el('p', {}, text, from && el('small', {}, from))); log.append(li); follow(li) }
+  const spoke = new Set(), put = (p, text, from, mood) => { spoke.add(p); const li = el('div', { className: `talk${p.me ? ' me' : p.human ? ' mate' : ''}${from ? ' real' : ''}` }, el('b', { 'aria-label': p.me ? '나' : `${p.no}번 ${p.name}` }, head(p, mood), el('i', {}, p.no)), el('p', {}, !p.me && el('span', { className: 'by' }, p.name), text, from && el('small', {}, from))); log.append(li); follow(li) }
   const say = async (...a) => { await wait(950); put(...a) }
   const note = async t => { await wait(700); const e = el('p', { className: 'turn' }, t); log.append(e); follow(e) }
-  const choose = (...kids) => { foot.replaceChildren(...kids.filter(Boolean)); follow(foot) }
-
+  const choose = (...kids) => { foot.style.minHeight = ''; foot.replaceChildren(...kids.filter(Boolean)); follow(foot) }
   update(); show(meta(), h2, late && el('p', { className: 'sub' }, '시간이 다 돼서 빈칸은 아무거나 채워졌어요.'), why, el('p', { className: 'ques' }, G.q.text), sheet, cite(G.q.slug), log, foot); top()
-
-  // 나를 의심하는 AI가 묻고, 나는 둘러댄다
-  const foes = G.votes.filter(v => v.to === G.me).sort((a, b) => b.score.get(G.me) - a.score.get(G.me)).map(v => v.from)
-  if (foes.length) {
-    const w = strange(foes[0], G.me, G.ans), gone = left(G.me, w)
-    await say(foes[0], charge(foes[0], G.me, w))
-    if (foes[1]) { const same = G.ans[G.me.id].filter((x, i) => G.ans[foes[1].id][i] === x).length; await say(foes[1], same === 3 ? `나도 ${G.me.no}번 설명을 들어 볼래.` : `나도 ${G.me.no}번이 걸려. 나랑 같은 자리에 둔 게 ${same ? `${same}개뿐이야.` : '하나도 없어.'}`) }
-    await wait(500)
-    const list = excuses(w), tricky = list.some(x => x.kind === 'right')
-    const x = await new Promise(ok => {
-      const way = (name, about, xs) => el('div', { className: 'way' }, el('h4', {}, name), el('p', { className: 'sub' }, about), el('div', { className: 'lines' }, xs.map(x => el('button', { type: 'button', on: () => { clearInterval(timer); ok(x) } }, x.shown))))
-      const clock = countdown(20, () => ok({ kind: 'silent' }))
-      choose(el('h3', {}, gone ? `'${G.q.words[w]}' 빼놓은 걸 어떻게 둘러댈까요?` : `'${G.q.words[w]}', 뭐라고 둘러댈까요?`), way(tricky ? '설명하기' : '얼버무리기', tricky ? `'${G.q.words[w]}' 얘기인 설명은 하나뿐이에요. 맞히면 의심이 크게 줄고, 틀리면 늘어요.` : '의심이 거의 그대로예요.', list.filter(x => x.kind !== 'pass')), list.some(x => x.kind === 'pass') && way('떠넘기기', '의심은 그대로 두고 다른 참가자를 끌어들여요.', list.filter(x => x.kind === 'pass')), clock)
-    })
-    foot.replaceChildren()
-    if (x.kind === 'right') put(G.me, x.text, quoted(x.by)); else put(G.me, x.shown ?? '…')
-    const was = on(); G.votes = excuse(G.votes, G.me, x.kind, x.other, G.r)
-    if (x.kind === 'pass') await say(x.other, gone ? `왜 나를 끌어들여? 난 '${head1(x.other)}'부터 떠올랐을 뿐이야.` : `왜 나를 끌어들여? 난 ${ord(nth(x.other, w))}로 말했어.`)
-    else await say(foes[0], { right: gone ? one(['알고는 있었네. 일단 넘어가자.', '알면서 뺐단 말이지. 그럴 수 있지.']) : one(['그건 맞는 말이네.', '설명은 말이 되네. 일단 넘어가자.', '음, 그건 인정.']), plain: '그럴듯하긴 하네.', wrong: `그건 '${G.q.words[x.of]}' 얘기잖아. 지어낸 거 아니야?`, honest: gone ? 'AI가 깜빡한다고?' : '그냥? AI가 "그냥"이라고 해?', silent: '왜 말이 없어? 인간이야?' }[x.kind])
-    update(); await note(on() === was ? `당신을 의심하는 AI는 그대로 ${was}명이에요.` : `당신을 의심하는 AI가 ${was}명에서 ${on()}명이 됐어요.`)
-  }
-  // AI끼리도 다툰다
-  const h = heat(G.votes), rival = alive().filter(p => !p.me && h.get(p)).sort((a, b) => h.get(b) - h.get(a))[0]
-  if (rival) {
-    const by = G.votes.find(v => v.to === rival).from, w = strange(by, rival, G.ans), own = ownWords(rival, w)
-    await say(by, charge(by, rival, w)); await say(rival, own ?? shrug(rival, w), own && quoted())
-  }
-  await wait(500); accusing({ sheet, choose, put, say, update, foot, spoke, rival })
+  return { sheet, log, foot, wait, put, say, note, choose, update, spoke, follow }
 }
 
-// 내가 몰아가기
-function accusing(m) {
+// 의심하는 AI가 who에게 묻는다
+async function grill(m, who) {
+  const foes = G.votes.filter(v => v.to === who).sort((a, b) => b.score.get(who) - a.score.get(who)).map(v => v.from)
+  if (!foes.length) return null
+  const w = strange(foes[0], who, G.ans, G.r), list = excuses(w, who, G.r)
+  await m.say(foes[0], charge(foes[0], who, w), null, 'm')
+  if (foes[1]) { const same = G.ans[who.id].filter((x, i) => G.ans[foes[1].id][i] === x).length; await m.say(foes[1], same === 3 ? voice(foes[1]).same(who.no) : voice(foes[1]).few(who.no, same)) }
+  return { who, w, list, foe: foes[0], gone: left(who, w) }
+}
+// 뭐라고 둘러댈지 고른다. 20초가 지나면 아무 말도 못 한 것이다.
+async function excusing(m, { w, list, gone }) {
+  await m.wait(500); const word = G.q.words[w], tricky = list.some(x => x.kind === 'right')
+  const x = await new Promise(ok => {
+    const way = (name, about, xs) => el('div', { className: 'way' }, el('h4', {}, name), el('p', { className: 'sub' }, about), el('div', { className: 'lines' }, xs.map(x => el('button', { type: 'button', on: () => { clearInterval(timer); ok(x) } }, x.shown))))
+    const clock = countdown(20, () => ok(null))
+    m.choose(el('h3', {}, gone ? `'${word}' 빼놓은 걸 어떻게 둘러댈까요?` : `'${word}', 뭐라고 둘러댈까요?`), way(tricky ? '설명하기' : '얼버무리기', tricky ? `○○가 든 말은 모두 진짜 AI가 한 말이에요. 그중 '${word}' 얘기는 하나뿐이에요. 맞히면 AI랑 똑같이 말한 셈이라 의심이 크게 줄고, 틀리면 늘어요.` : '의심이 거의 그대로예요.', list.filter(x => x.kind !== 'pass')), list.some(x => x.kind === 'pass') && way('떠넘기기', '의심은 그대로 두고 다른 참가자를 끌어들여요.', list.filter(x => x.kind === 'pass')), clock)
+  })
+  m.foot.replaceChildren(); return x
+}
+async function excused(m, { who, w, gone, foe }, x) {
+  x ??= { kind: 'silent' }; const on = () => heat(G.votes).get(who) ?? 0, was = on()
+  if (x.kind === 'right') m.put(who, x.text, quoted(x.by)); else m.put(who, x.shown ?? '…')
+  G.votes = excuse(G.votes, who, x.kind, x.other, G.r)
+  if (x.kind === 'pass') await m.say(x.other, gone ? voice(x.other).dragLeft(head1(x.other)) : voice(x.other).drag(ord(nth(x.other, w))), null, 'm')
+  else if (x.kind === 'right') {   // 맞는 말이라서가 아니라, 진짜 AI가 한 말과 똑같아서 한편으로 봐준다
+    const same = alive().find(p => bot(p) && p.week == null && p.i === x.i); if (same) await m.say(same, voice(same).echo)
+    if (same !== foe) await m.say(foe, voice(foe).ok(x.by))
+  } else { const v = voice(foe), bad = ['wrong', 'honest', 'silent'].includes(x.kind); await m.say(foe, { plain: () => v.so, wrong: () => v.lie(G.q.words[x.of]), honest: () => v.honest(gone), silent: () => v.quiet }[x.kind](), null, bad ? 'm' : '') }
+  m.update(); await m.note(on() === was ? `${you(who)}을 의심하는 AI는 그대로 ${was}명이에요.` : `${you(who)}을 의심하는 AI가 ${was}명에서 ${on()}명이 됐어요.`)
+}
+// AI끼리도 다툰다
+async function spat(m) {
+  const h = heat(G.votes), rival = alive().filter(p => bot(p) && h.get(p)).sort((a, b) => h.get(b) - h.get(a))[0]
+  if (rival) {
+    const by = G.votes.find(v => v.to === rival).from, w = strange(by, rival, G.ans, G.r), own = ownWords(rival, w)
+    await m.say(by, charge(by, rival, w), null, 'm'); await m.say(rival, own ?? shrug(rival, w), own && quoted(rival.name))
+  }
+  await m.wait(500); return rival
+}
+
+async function meeting(late) {
+  const m = table(late), c = await grill(m, G.me)
+  if (c) await excused(m, c, await excusing(m, c))
+  m.rival = await spat(m)
+  const hit = await accusing(m), first = G.votes.map(v => v.to)
+  await push(m, G.me, hit); if (hit.secret) await bulletin(m, [{ by: G.me, ...hit }])
+  G.votes = G.votes.map((v, i) => ({ ...v, first: first[i] }))
+  judge(hit, await ballot(m, hit.target))
+}
+
+// 내가 몰아가기. 누구를(target) 어떤 이름으로(w) 어떻게(kind) 따질지, 대놓고 할지 익명으로 할지(secret) 고른다.
+// w가 없으면 조용한 걸 따지고, target이 없으면 가만히 있는다.
+const accusing = (m, seconds) => new Promise(ok => {
   // 첫 라운드는 연습이라, 가장 의심받는 참가자를 골라 두고 따질 때마다 몇 명이 넘어오는지 보여 준다.
-  const lesson = G.at === 0
+  const lesson = G.at === 0 && !G.net; let secret = false
+  const pick = (target, w = null, kind = null) => { clearInterval(seconds && timer); m.foot.replaceChildren(); m.foot.style.minHeight = '60vh'; ok({ target, w, kind, secret: !!target && secret }) }   // 버튼이 사라져도 화면이 아래로 튀지 않게
   let target = lesson && m.rival && !m.rival.out ? m.rival : null
-  const hint = w => { const v = accuse(G.votes, G.me, target, w, G.ans, () => 0), n = k => v.filter(x => k.includes(x.mood)).length, yes = n(['strong', 'weak']), no = n(['against']); return `${yes}명 솔깃${no ? `, ${no}명 발끈` : ''}` }
-  const jab = (w, why) => el('button', { type: 'button', 'aria-label': `${G.q.words[w]}, ${why} 따지기${lesson ? `, ${hint(w)}` : ''}`, on: () => press(m, target, w) }, G.q.words[w], lesson && el('small', {}, hint(w)))
-  const list = el('div'), ask = el('div'), quiet = el('button', { type: 'button', on: () => press(m, null) }, '가만히 있기')
-  const draw = () => {
-    list.replaceChildren(answers(p => p.me ? el('span', { className: 'mine' }, `${p.no} 나`) : el('button', { type: 'button', 'aria-pressed': p === target, 'aria-label': `${p.no}번 지목`, on: () => { target = p; draw(); ask.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' }) } }, p.no)))
-    ask.replaceChildren(...(target
-      ? [el('h3', { style: 'margin-top:16px' }, `${target.no}번을 어떻게 몰아갈까요?`), el('p', { className: 'sub' }, lesson ? `솔깃한 AI는 ${target.no}번을 의심하고, 발끈한 AI는 당신을 의심해요. 다음 라운드부터는 숫자 없이 직접 골라요.` : `${target.no}번과 다르게 답한 AI가 많은 걸 따지세요. 똑같이 답한 AI는 발끈해서 당신을 의심해요.`),
-        el('dl', { className: 'jab' }, el('dt', {}, '왜 말했어?'), el('dd', { className: 'acts' }, G.ans[target.id].map(w => jab(w, '왜 말했냐고'))),
-          el('dt', {}, '왜 빼놨어?'), el('dd', { className: 'acts' }, G.view.filter(w => left(target, w)).map(w => jab(w, '왜 빼놨냐고'))),
-          !m.spoke.has(target) && [el('dt', {}, '왜 말이 없어?'), el('dd', { className: 'acts' }, el('button', { type: 'button', on: () => press(m, target, null) }, '조용한 걸 따지기', lesson && el('small', {}, '모두 살짝 솔깃')))])]
+  const hint = (w, kind) => { const at = nth(target, w) < 0 ? 4 : nth(target, w), v = G.votes.filter(v => v.from !== target).map(v => stance(kind, at, nth(v.from, w) < 0 ? 4 : nth(v.from, w))), yes = v.filter(x => x === 'strong' || x === 'weak').length, no = secret ? 0 : v.filter(x => x === 'against').length; return `${yes}명 솔깃${no ? `, ${no}명 발끈` : ''}` }
+  const jab = (w, kind, why) => el('button', { type: 'button', 'aria-label': `${G.q.words[w]}, ${why} 따지기${lesson ? `, ${hint(w, kind)}` : ''}`, on: () => pick(target, w, kind) }, `${kind === 'rank' ? `${nth(target, w) + 1}등 ` : ''}${G.q.words[w]}`, lesson && el('small', {}, hint(w, kind)))
+  const list = el('div'), box = el('div'), quiet = el('button', { type: 'button', on: () => pick(null) }, '가만히 있기')
+  const mode = (on, t) => el('button', { type: 'button', 'aria-pressed': secret === on, on: () => { secret = on; fill() } }, t)
+  const row = (t, xs) => [el('dt', {}, t), el('dd', { className: 'acts' }, xs)]
+  const fill = () => {
+    list.replaceChildren(answers(p => p.me ? chip(p) : el('button', { type: 'button', className: p.human ? 'mate' : '', 'aria-pressed': p === target, 'aria-label': `${p.no}번 ${p.name} 지목`, on: () => { target = p; fill(); box.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' }) } }, tag(p), p.human && ` ${p.name}`)))
+    box.replaceChildren(...(target
+      ? [el('h3', { style: 'margin-top:16px' }, `${target.no}번 ${target.name}, 어떻게 몰아갈까요?`), el('div', { className: 'mode', role: 'group', 'aria-label': '따지는 방법' }, mode(false, '대놓고 따지기'), mode(true, '익명 글 쓰기')),
+        el('p', { className: 'sub' }, secret ? '발끈하는 AI가 없는 대신 효과가 절반이에요. 회의에서는 가만히 있은 것으로 보여요.' : lesson ? `솔깃한 AI는 ${target.no}번을 의심하고, 발끈한 AI는 당신을 의심해요. 다음 라운드부터는 숫자 없이 직접 골라요.` : `${target.no}번과 다르게 답한 AI가 많은 걸 따지세요. 똑같이 답한 AI는 발끈해서 당신을 의심해요.`),
+        el('dl', { className: 'jab' }, row('왜 말했어?', G.ans[target.id].map(w => jab(w, 'said', '왜 말했냐고'))), row('왜 그 등수로 찍었어?', G.ans[target.id].map(w => jab(w, 'rank', '왜 그 등수냐고'))),
+          row('왜 빼놨어?', G.view.filter(w => left(target, w)).map(w => jab(w, 'left', '왜 빼놨냐고'))),
+          !m.spoke.has(target) && row('왜 말이 없어?', el('button', { type: 'button', on: () => pick(target) }, '조용한 걸 따지기', lesson && el('small', {}, '모두 살짝 솔깃'))))]
       : []), el('div', { className: 'acts quiet' }, quiet))
   }
-  draw(); m.sheet.remove(); m.choose(el('div', { className: 'ask' }, el('h3', {}, '이제 누구를 몰아갈까요?'), el('p', { className: 'sub' }, target ? `지금 가장 의심받는 ${target.no}번을 골라 뒀어요. 다른 번호를 눌러도 돼요.` : '번호를 누르세요. 가만히 있으면 모두가 당신을 조금 더 의심해요.'), list, ask))
+  fill(); m.sheet.remove(); m.choose(el('div', { className: 'ask' }, el('h3', {}, '이제 누구를 몰아갈까요?'), el('p', { className: 'sub' }, target ? `지금 가장 의심받는 ${target.no}번을 골라 뒀어요. 다른 번호를 눌러도 돼요.` : '번호를 누르세요. 가만히 있으면 모두가 당신을 조금 더 의심해요.'), seconds && countdown(seconds, () => pick(null)), list, box))
+})
+// who가 몰아간 결과. 편드는 AI가 먼저, 그다음 당한 쪽의 해명, 마지막에 반박이 나온다.
+async function push(m, who, { target, w, kind, secret }) {
+  if (!target || secret) { G.votes = sway(G.votes, [[who, 1]], G.r); const by = shuffle(G.votes, G.r)[0].from; await m.say(by, voice(by).still(who.no), null, 'm') }   // 익명 글을 쓴 사람은 가만히 있은 것과 똑같이 보인다
+  else if (w == null) {   // 한마디도 안 한 참가자를 찌른다. 모두가 조금씩 의심하지만 되치기는 없다.
+    G.votes = sway(G.votes, [[target, 1]], G.r); m.put(who, `${target.no}번, 왜 말이 없어? 인간이야?`)
+    const by = shuffle(alive().filter(p => bot(p) && p !== target), G.r)[0]; if (by) await m.say(by, voice(by).hush(target.no))
+    if (bot(target)) { const own = ownWords(target, G.ans[target.id][0]); await m.say(target, own ?? voice(target).heard(head1(target)), own && quoted(target.name)) }
+  } else {
+    kind ??= sort(target, w); G.votes = accuse(G.votes, who, target, w, G.ans, G.r, kind); m.put(who, `${ask(target, w, kind)} ${proof(target, w, kind, PLAIN)}`.trim())
+    const word = G.q.words[w], one = k => shuffle(G.votes.filter(v => v.mood === k), G.r)[0]?.from, strong = one('strong'), weak = one('weak'), no = one('against'), yes = strong ?? weak
+    if (yes) { const v = voice(yes); await m.say(yes, kind === 'rank' ? v.rankYes(nth(yes, w) + 1) : kind === 'said' ? v.yes(word) : strong ? v.yesLeft(word) : v.hmm(ord(nth(yes, w))), null, strong ? 'm' : '') }
+    if (bot(target)) { const own = ownWords(target, w); await m.say(target, own ?? shrug(target, w), own && quoted(target.name)) }
+    if (no) { const v = voice(no); await m.say(no, kind === 'rank' ? v.rankNo(who.no, nth(no, w) + 1) : kind === 'left' ? v.noLeft(who.no) : v.noSaid(who.no), null, 'm') }
+  }
+  m.update()
 }
-async function press(m, target, w) {
-  m.foot.replaceChildren(); m.foot.style.minHeight = '60vh'   // 버튼이 사라져도 화면이 아래로 튀지 않게
-  const first = G.votes.map(v => v.to), me = G.me
-  if (target && w == null) {   // 한마디도 안 한 참가자를 찌른다. 모두가 조금씩 의심하지만 되치기는 없다.
-    G.votes = sway(G.votes, [[target, 1]], G.r); m.put(me, `${target.no}번, 왜 말이 없어? 인간이야?`)
-    const own = ownWords(target, G.ans[target.id][0]); await m.say(target, own ?? `듣고 있었어. 난 '${head1(target)}'부터 떠올랐어.`, own && quoted())
-    const by = shuffle(alive().filter(p => !p.me && p !== target))[0]; if (by) await m.say(by, `${target.no}번, 조용하긴 했지.`)
-  } else if (target) {
-    G.votes = accuse(G.votes, me, target, w, G.ans, G.r); m.put(me, whyWord(target, w))
-    const own = ownWords(target, w); await m.say(target, own ?? shrug(target, w), own && quoted())
-    const gone = left(target, w), mood = k => shuffle(G.votes.filter(v => v.mood === k))[0]?.from, yes = mood('strong'), so = mood('weak'), no = mood('against')
-    if (yes) await m.say(yes, gone ? `맞아, 난 '${G.q.words[w]}'부터 말했는데. 그걸 빼?` : `맞아, 난 '${G.q.words[w]}' 넣지도 않았어.`); else if (so) await m.say(so, `난 ${ord(nth(so, w))}였어. 조금 이상하긴 하네.`)
-    if (no) await m.say(no, `나도 ${gone ? '뺐는데' : `${ord(nth(no, w))}였는데`}? 그걸 따지는 ${me.no}번이 더 이상해.`)
-  } else { G.votes = sway(G.votes, [[me, 1]], G.r); await m.say(shuffle(G.votes)[0].from, `${me.no}번, 왜 말이 없어? 인간이야?`) }
-  m.update(); G.votes = G.votes.map((v, i) => ({ ...v, first: first[i] }))
-  ballot(m, target)
+// 사내 익명 게시판. 글쓴이는 판이 끝날 때까지 보여 주지 않는다.
+async function bulletin(m, posts) {
+  await m.wait(700); const list = el('ul'), card = el('div', { className: 'bbs' }, el('h4', {}, '익명 게시판'), list); m.log.append(card)
+  for (const p of posts) {
+    const n = p.target.no, kind = p.w == null ? 'hush' : p.kind ?? sort(p.target, p.w), text = POST[kind](n, G.q.words[p.w], nth(p.target, p.w) + 1)
+    G.votes = kind === 'hush' ? sway(G.votes, [[p.target, .5]], G.r) : accuse(G.votes, p.by, p.target, p.w, G.ans, G.r, kind, true)
+    const like = G.votes.filter(v => kind === 'hush' ? v.from !== p.target : v.mood === 'strong' || v.mood === 'weak').length
+    G.posts.push({ round: G.at + 1, by: p.by, target: p.target, text }); await m.wait(600); list.append(el('li', {}, el('p', {}, text), el('small', {}, `공감 ${like}`))); m.follow(card)
+  }
+  m.update(); await m.wait(1200)
 }
 
 // ── 3. 투표 ──
 // 누구에게 던질지 고른다. 방금 따진 참가자가 먼저 골라져 있다.
-function ballot(m, target) {
-  const h = heat(G.votes), list = alive().filter(p => !p.me)
-  let pick = target ?? [...list].sort((a, b) => (h.get(b) ?? 0) - (h.get(a) ?? 0))[0]
-  const row = el('div', { className: `ballot${list.length > 8 ? ' many' : ''}` }), go = el('button', { type: 'button', className: 'go', on: () => judge(target, pick) })
+const ballot = (m, target, seconds) => new Promise(ok => {
+  const h = heat(G.votes), list = alive().filter(p => !p.me), done = () => { clearInterval(seconds && timer); m.foot.replaceChildren(); ok(pick) }
+  let pick = target ?? list.filter(bot).sort((a, b) => (h.get(b) ?? 0) - (h.get(a) ?? 0))[0]
+  const row = el('div', { className: `ballot${list.length > 8 ? ' many' : ''}` }), go = el('button', { type: 'button', className: 'go', on: done })
   const who = el('p', { className: 'sub', 'aria-live': 'polite' })
-  const draw = () => {
+  const fill = () => {
     const by = G.votes.filter(v => v.to === pick).map(v => `${v.from.no}번`); who.textContent = by.length ? `${pick.no}번을 의심하는 AI: ${by.join(', ')}` : `${pick.no}번을 의심하는 AI는 아직 없어요.`
-    row.replaceChildren(...list.map(p => el('button', { type: 'button', 'aria-pressed': p === pick, 'aria-label': `${p.no}번, 의심하는 AI ${h.get(p) ?? 0}명`, on: () => { pick = p; draw() } }, el('b', {}, p.no), el('small', {}, `의심 ${h.get(p) ?? 0}`))))
+    row.replaceChildren(...list.map(p => el('button', { type: 'button', className: p.human ? 'mate' : '', 'aria-pressed': p === pick, 'aria-label': `${p.no}번 ${p.name}, 의심하는 AI ${h.get(p) ?? 0}명`, on: () => { pick = p; fill() } }, few() && head(p), el('b', {}, p.no), el('small', {}, p.human ? `${p.name} ${h.get(p) ?? 0}` : `의심 ${h.get(p) ?? 0}`))))
     go.textContent = `${pick.no}번에게 투표하기`
   }
-  draw(); m.choose(el('div', { className: 'ask' }, el('h3', {}, '누구에게 투표할까요?'), el('p', { className: 'sub' }, `지금 당신을 의심하는 AI는 ${h.get(G.me) ?? 0}명이에요. 표를 가장 많이 받은 쪽이 쫓겨나고, 동점이면 남들과 더 다르게 답한 쪽이 나가요.`), row, who, el('div', { className: 'acts' }, go)))
-}
+  fill(); m.choose(el('div', { className: 'ask' }, el('h3', {}, '누구에게 투표할까요?'), el('p', { className: 'sub' }, `지금 당신을 의심하는 AI는 ${h.get(G.me) ?? 0}명이에요. 표를 가장 많이 받은 쪽이 쫓겨나고, 동점이면 남들과 더 다르게 답한 쪽이 나가요.`), seconds && countdown(seconds, done), row, who, el('div', { className: 'acts' }, go)))
+})
 
-async function judge(target, vote) {
-  const before = alive(), votes = [...G.votes]
-  const won = votes.filter(v => target && v.to === target && v.first !== target).length, lost = votes.filter(v => v.to === G.me && v.first !== G.me).length
-  votes.push({ from: G.me, to: vote })
-  const { count, out } = tally(before, G.ans, votes, Math.min(G.leave, before.length - 1), G.r)
-
-  // 표를 한 장씩 연다. 누가 누구를 찍었는지 결과에도 남긴다.
-  const head = el('div', {}, meta()), h2 = el('h2', {}, '투표함을 열어요'), sub = el('p', { className: 'sub' }, '누르면 한 번에 열려요.'), list = el('ol', { className: 'tally' }), tail = el('div'), rows = new Map(), sofar = new Map()
+// 표를 세고 한 장씩 연다. 누가 누구를 찍었는지 결과에도 남긴다.
+async function unseal(votes) {
+  const before = alive(), { count, out } = tally(before, G.ans, votes, Math.min(G.leave, before.length - 1), G.r)
+  const box = el('div', {}, meta()), h2 = el('h2', {}, '투표함을 열어요'), sub = el('p', { className: 'sub' }, '누르면 한 번에 열려요.'), list = el('ol', { className: 'tally' }), tail = el('div'), rows = new Map(), sofar = new Map()
   let fast = calm, hurry; list.addEventListener('click', () => { fast = true; hurry?.() })
   const wait = ms => fast ? null : new Promise(ok => { const t = setTimeout(ok, ms); hurry = () => { clearTimeout(t); ok() } })
-  stand(G.players); show(head, el('div', { className: 'result' }, h2, sub, list, tail)); top()
+  stand(G.players); show(box, el('div', { className: 'result' }, h2, sub, list, tail)); top()
   for (const v of shuffle(votes)) {
     await wait(Math.min(600, 5000 / votes.length))
-    if (!rows.has(v.to)) { const who = el('span', { className: 'from' }), n = el('em'), li = el('li', {}, el('b', { className: v.to.me ? 'mine' : '' }, v.to.me ? `${v.to.no} 나` : v.to.no), n, who); rows.set(v.to, { li, who, n }); list.append(li) }
+    if (!rows.has(v.to)) { const who = el('span', { className: 'from' }), n = el('em'), li = el('li', {}, el('b', { className: v.to.me ? 'mine' : v.to.human ? 'mate' : '' }, v.to.me ? `${v.to.no} 나` : v.to.human ? `${v.to.no} ${v.to.name}` : tag(v.to)), n, who); rows.set(v.to, { li, who, n }); list.append(li) }
     const row = rows.get(v.to); sofar.set(v.to, (sofar.get(v.to) ?? 0) + 1); row.n.textContent = `${sofar.get(v.to)}표`
-    row.who.append(el('i', { className: v.from.me ? 'mine' : '' }, v.from.me ? '나' : `${v.from.no}번`)); stand(G.players, { heat: sofar })
+    row.who.append(el('i', { className: v.from.me ? 'mine' : v.from.human ? 'mate' : '' }, v.from.me ? '나' : v.from.human ? v.from.name : `${v.from.no}번`)); stand(G.players, { heat: sofar })
   }
   await wait(900)
-
-  G.mine.push({ slug: G.q.slug, pick: G.ans[G.me.id] }); G.turned += won
-  for (const p of out) { p.out = true; rows.get(p)?.li.classList.add('lose'); if (!p.me) G.fooled.push(p.name) }
+  for (const p of out) { p.out = true; rows.get(p)?.li.classList.add('lose'); if (bot(p)) G.fooled.push(p.name) }
   stand(G.players, { heat: count, leaving: out })
   const here = G, at = G.at; setTimeout(() => { if (G === here && G.at === at && list.isConnected) stand(G.players, { heat: count }) }, calm ? 0 : 1300)
-  const caught = out.includes(G.me), first = out.find(p => !p.me) ?? out[0], a = G.ans[first.id]
-  const others = before.filter(p => p !== first), gap = (w, i) => others.filter(p => G.ans[p.id][i] !== w).length
-  const odd = a.map((w, i) => ({ w, i, g: gap(w, i) })).sort((x, y) => y.g - x.g)[0]
-  const tie = out.length === 1 && before.some(p => p !== out[0] && count.get(p) === count.get(out[0]))
+  const tie = out.length === 1 && before.some(p => p !== out[0] && count.get(p) === count.get(out[0])), tied = tie ? `${count.get(out[0])}표로 동점이라, 모두와 더 다르게 답한 ${out[0].no}번이 나갔어요. ` : ''
+  box.replaceChildren(meta()); h2.tabIndex = -1
+  return { before, count, out, h2, sub, tail, tied }
+}
+// 쫓겨난 AI가 실제로 한 말, 또는 몰린 까닭
+function farewell(first, before) {
+  const others = before.filter(p => p !== first), a = G.ans[first.id], odd = a.map((w, i) => ({ w, i, g: others.filter(p => G.ans[p.id][i] !== w).length })).sort((x, y) => y.g - x.g)[0]
+  const said = first.week == null && G.lines?.own?.[first.i]?.[odd.i]
+  return el('div', { className: 'quote bye' }, few() && known(first) && head(first, 'h'), el('div', {}, said ? `"${said}"` : `'${G.q.words[odd.w]}' 때문이에요. ${odd.g === others.length ? '그 자리에 둔 참가자는 혼자였어요.' : '다른 답과 가장 어긋났어요.'}`, said && el('small', {}, quoted(first.name))))
+}
+
+async function judge({ target, secret }, vote) {
+  const votes = [...G.votes, { from: G.me, to: vote }]
+  const won = votes.filter(v => target && v.to === target && v.first && v.first !== target).length, lost = votes.filter(v => v.to === G.me && v.first !== G.me).length
+  const { before, out, h2, sub, tail, tied } = await unseal(votes)
+  G.mine.push({ slug: G.q.slug, pick: G.ans[G.me.id] })
+  const caught = out.includes(G.me), first = out.find(bot) ?? out[0], last = G.at + 1 >= G.rounds
   const tale = el('ul', { className: 'tale' },
-    el('li', {}, !target ? '당신은 아무도 따지지 않았어요.' : won ? `당신이 ${target.no}번을 따지자 AI ${won}명이 넘어왔어요.` : `당신이 ${target.no}번을 따졌지만 넘어온 AI는 없었어요.`),
-    lost > 0 && el('li', {}, target ? `AI ${lost}명은 자기와 같은 답을 공격당해 당신을 의심했어요.` : `가만히 있었더니 AI ${lost}명이 당신을 의심했어요.`))
-  const said = !first.me && first.week == null && G.lines?.own?.[first.i]?.[odd.i]
-  const story = !caught && el('div', { className: 'quote' }, said ? `"${said}"` : `'${G.q.words[odd.w]}' 때문이에요. ${odd.g === others.length ? '그 자리에 둔 참가자는 혼자였어요.' : '다른 답과 가장 어긋났어요.'}`, said && el('small', {}, `${i_ga(first.name)} 실제로 한 말`))
-  const last = G.at + 1 >= G.rounds
+    el('li', {}, !target ? '당신은 아무도 따지지 않았어요.' : won ? `당신이 ${secret ? `쓴 익명 글에` : `${target.no}번을 따지자`} AI ${won}명이 넘어왔어요.` : `당신이 ${secret ? '익명 글을 썼지만' : `${target.no}번을 따졌지만`} 넘어온 AI는 없었어요.`),
+    lost > 0 && el('li', {}, target && !secret ? `AI ${lost}명은 자기와 같은 답을 공격당해 당신을 의심했어요.` : `조용히 있었더니 AI ${lost}명이 당신을 의심했어요.`))
   h2.textContent = caught ? `${G.at + 1}라운드에서 들켰어요` : last ? (alive().length === 2 ? '당신이 최후의 AI입니다' : `${alive().length}명 중 유일한 사람, 살아남았어요`)
-    : out.length > 1 ? `진짜 AI ${out.length}명이 쫓겨났어요` : `쫓겨난 ${first.no}번은 ${was_(first.name)}`
-  sub.textContent = (tie ? `${count.get(out[0])}표로 동점이라, 모두와 더 다르게 답한 ${out[0].no}번이 나갔어요. ` : '') + (caught ? '상자가 벗겨졌어요. 사람인 게 들통났습니다.' : last ? `마지막으로 ${i_ga(out.map(p => p.name).join(', '))} 대신 쫓겨났어요.` : '진짜 AI가 사람으로 몰렸어요. 당신은 살아남았습니다.')
-  head.replaceChildren(meta())
-  tail.append(...[story, tale, caught || last ? end(caught) : el('div', { className: 'acts' }, el('button', { type: 'button', className: 'go', on: next }, '다음 라운드')),
-    el('h3', { style: 'margin-top:28px' }, '이번 라운드의 답'), answers(p => el('span', { className: p.me ? 'mine' : p.out ? 'gone' : '' }, p.me ? `${p.no} 나` : p.no)), cite(G.q.slug)].filter(Boolean))
-  h2.tabIndex = -1; h2.focus({ preventScroll: true })
+    : out.length > 1 ? `진짜 AI ${out.length}명이 쫓겨났어요` : `${first.no}번 ${i_ga(first.name)} 쫓겨났어요`
+  sub.textContent = tied + (caught ? `상자가 벗겨졌어요. ${slip(G.me)}` : last ? `마지막으로 ${i_ga(out.map(p => p.name).join(', '))} 대신 쫓겨났어요.` : '진짜 AI가 사람으로 몰렸어요. 당신은 살아남았습니다.')
+  tail.append(...[!caught && farewell(first, before), tale, caught || last ? end(caught) : el('div', { className: 'acts' }, el('button', { type: 'button', className: 'go', on: () => next() }, '다음 라운드')),
+    el('h3', { style: 'margin-top:28px' }, '이번 라운드의 답'), answers(chip, before), cite(G.q.slug)].filter(Boolean))
+  h2.focus({ preventScroll: true })
 }
 
 // ── 끝 ──
@@ -330,17 +385,135 @@ function friend(mine) {
   const set = mine.map(m => ({ p: D.puzzles.find(p => p.slug === m.slug), pick: m.pick })).filter(x => x.p && x.pick.length === 3 && new Set(x.pick).size === 3 && x.pick.every(w => w >= 0 && w < 5))
   if (!set.length) return show(el('h2', {}, '문제가 너무 오래됐어요'), el('p', { className: 'sub' }, '친구가 숨은 문제는 4주 동안만 열려요. 직접 숨어서 새로 보내 보세요.'), el('div', { className: 'acts' }, el('a', { className: 'btn go', href: B.home }, '나도 숨어 보기')))
   const r = rng(JSON.stringify(mine)), players = shuffle([{ me: true }, ...D.models.map((name, i) => ({ name, i }))], r).map((p, id) => ({ ...p, id, no: id + 1 }))
-  const hidden = players.map(p => ({ ...p, me: false, friend: p.me })); stand(hidden)
+  const hidden = players.map(p => ({ ...p, me: false, friend: p.me, mask: true })); G = { players: hidden }; stand(hidden)
   const say = el('p', { className: 'say', 'aria-live': 'polite' })
   const guess = p => {
     const f = hidden.find(x => x.friend), hit = p === f
-    stand(hidden.map(x => ({ ...x, me: x.friend })))
+    stand(hidden.map(x => ({ ...x, me: x.friend, mask: false })))
     show(el('h2', {}, hit ? `찾았어요! ${f.no}번이 친구예요` : `${p.no}번은 ${was_(p.name)}`), el('p', { className: 'sub' }, hit ? '사람 냄새를 정확히 맡으셨네요.' : `진짜 친구는 ${f.no}번이었어요. 친구가 AI보다 더 AI 같았네요.`),
       el('ul', { className: 'tale' }, hidden.map(x => el('li', {}, `${x.no}번: ${x.friend ? '친구' : x.name}`))), cite(set[0].p.slug),
       el('div', { className: 'acts' }, B.preview ? el('button', { type: 'button', className: 'go', on: () => room({}) }, '나도 숨어 보기') : el('a', { className: 'btn go', href: B.home }, '나도 숨어 보기'), el('button', { type: 'button', on: () => send(hit ? 'AI 여섯 사이에서 너 찾았다.' : `못 찾았어. ${i_ga(p.name)} 너인 줄 알았어.`, new URL(B.home, location.href).href, say) }, '친구에게 알리기')), say); top()
   }
-  show(el('h2', {}, `이 ${hidden.length}명 중에 친구가 숨어 있어요`), el('p', { className: 'sub' }, `나머지는 진짜 AI예요. 답 ${set.length}개를 보고 사람 같은 번호를 누르세요.`),
+  show(el('h2', {}, `이 ${hidden.length}명 중에 친구가 숨어 있어요`), el('p', { className: 'sub' }, `나머지는 진짜 AI예요. 모두 로봇 가면을 썼어요. 답 ${set.length}개를 보고 사람 같은 번호를 누르세요.`),
     set.map(({ p, pick }) => { G = { players: hidden, q: p, ans: Object.fromEntries(hidden.map(x => [x.id, x.friend ? pick : p.a[x.i]])) }; return el('div', { style: 'margin-top:26px' }, el('h3', {}, p.text), answers(x => el('button', { type: 'button', 'aria-label': `${x.no}번이 친구`, on: () => guess(x) }, x.no))) }), cite(set[0].p.slug))
+}
+
+// ── 친구 방: 둘이 함께 숨는다 ──
+// 두 화면은 같은 씨앗으로 같은 판을 만들고, 서로 고른 것만 주고받는다. 그래서 G.r을 쓰는 순서가 두 화면에서 같아야 한다.
+const tidyName = v => (String(v ?? '').replace(/[\p{C}<>]/gu, '').trim() || '친구').slice(0, 8)
+const mark = () => `2/${D.week}/${D.puzzles.length}/${D.puzzles.reduce((h, p) => (h * 31 + p.slug.length * 7 + p.words.join('').length) % 1e9, 7)}`   // 두 화면의 문제가 같은지
+function lobby(invited = '', tell = '') {
+  document.body.classList.add('playing'); clearInterval(timer)
+  const name = el('input', { id: 'nick', type: 'text', maxLength: 8, autocomplete: 'off', placeholder: '친구 화면에 보일 이름', value: store.get().nick ?? '' })
+  const num = el('input', { id: 'code', type: 'text', inputMode: 'numeric', maxLength: 5, autocomplete: 'off', placeholder: '숫자 5개', value: invited }), say = el('p', { className: 'say', role: 'status' }, tell)
+  const me = () => { const v = name.value.trim(); store.set({ nick: v }); return tidyName(v) }
+  let busy = false
+  const go = async f => { if (busy) return; busy = true; try { await load(); await f() } catch (e) { busy = false; if (e.message !== 'stop') { if (!name.isConnected) lobby(invited, trouble(e)); else say.textContent = trouble(e) } else lobby(invited) } }
+  const make = () => go(async () => { say.textContent = '방을 만들고 있어요.'; const my = me(); greet(await hostRoom(B.base, waiting), my) })
+  const join = () => { const c = num.value.replace(/\D/g, ''); if (c.length !== 5) { say.textContent = '방 코드는 숫자 5개예요.'; return num.focus() } go(async () => { say.textContent = '친구 방을 찾고 있어요.'; const my = me(); greet(await joinRoom(B.base, c), my) }) }
+  num.addEventListener('keydown', e => { if (e.key === 'Enter') join() })
+  const block = (t, about, ...k) => el('div', { className: 'way' }, el('h3', {}, t), el('p', { className: 'sub' }, about), ...k)
+  show(el('h2', {}, invited ? '친구가 방에서 기다려요' : '친구랑 같이 숨기'), el('p', { className: 'sub' }, 'AI들만 다니는 회사에 둘이 상자를 쓰고 몰래 출근했어요. 힘을 합쳐 AI를 몰아가도 되고, 친구를 찔러 혼자 살아남아도 돼요. 먼저 들킨 쪽이 커피 사기.'),
+    el('label', { className: 'field', htmlFor: 'nick' }, '내 이름', name),
+    el('div', { className: 'doors' }, ...[!B.preview && block('방 만들기', '코드가 나오면 친구에게 알려 주세요.', el('button', { type: 'button', className: invited ? '' : 'go', on: make }, '방 만들기')),
+      !B.preview && block('코드로 들어가기', '친구가 알려 준 숫자를 넣으세요.', el('div', { className: 'acts' }, num, el('button', { type: 'button', className: invited ? 'go' : '', on: join }, '들어가기'))),
+      block(B.preview ? '연습 상대랑 해 보기' : '혼자 먼저 해 보기', B.preview ? '미리보기에서는 진짜 방 대신 연습 상대가 들어와요. 배포한 사이트에서는 코드로 친구와 이어져요.' : '컴퓨터가 친구 역할을 해요.', el('button', { type: 'button', className: B.preview ? 'go' : '', on: () => go(async () => greet(sparring(), me())) }, '연습 상대 부르기'))].filter(Boolean).sort((a, b) => invited ? b.contains(num) - a.contains(num) : 0)), say,
+    el('div', { className: 'acts quiet' }, el('button', { type: 'button', on: () => { document.body.classList.remove('playing'); enter(() => room({})) } }, '혼자 하기로 돌아가기'))); top()
+}
+function waiting(c, stop) {
+  const url = new URL(B.home, location.href); url.search = '?room=' + c; const say = el('p', { className: 'say', role: 'status' }, '친구를 기다리고 있어요. 이 화면을 닫지 마세요.')
+  show(el('h2', {}, '친구에게 이 코드를 알려 주세요'), el('p', { className: 'code', 'aria-label': `방 코드 ${[...c].join(' ')}` }, c), el('p', { className: 'sub' }, '친구가 코드를 넣거나 링크를 열면 바로 시작해요.'),
+    el('div', { className: 'acts' }, el('button', { type: 'button', className: 'go', on: () => send(`온리미 방 코드 ${c}. AI들 사이에 같이 숨자.`, url.href, say) }, '초대 링크 보내기'), el('button', { type: 'button', on: stop }, '방 닫기')), say)
+}
+// 서로 이름과 문제 버전을 확인하고 시작한다
+async function greet(net, my) {
+  try {
+    net.on('full', () => { net.full = true; net.close() }); net.send('hello', { mark: mark(), name: my }); const you = await net.wait('hello')
+    if (you?.mark !== mark()) { net.close(); return lobby('', '두 화면의 문제가 서로 달라요. 둘 다 새로고침한 뒤 다시 들어와 주세요.') }
+    const names = net.seat ? [tidyName(you.name), my] : [my, tidyName(you.name)]; if (names[0] === names[1]) names[1] = names[1].slice(0, 7) + '2'
+    let seed; if (net.seat) seed = String(await net.wait('seed')).slice(0, 40); else net.send('seed', seed = Math.random().toString(36).slice(2))
+    for (let n = 1; ; n++) { await duo(net, names, `${seed}#${n}`, n); if (!await again(net, n)) return }
+  } catch (e) { if (!['lost', 'apart'].includes(e.message)) throw e; if (e.message === 'lost') return gone(net); net.onlost = null; net.close(); lobby('', '두 화면이 어긋나서 멈췄어요. 새 방에서 다시 해 주세요.') }
+}
+function gone(net) {
+  clearInterval(timer); document.body.classList.remove('playing')
+  show(el('h2', {}, net.full ? '이미 둘이 하고 있는 방이에요' : '친구와 연결이 끊겼어요'), el('p', { className: 'sub' }, net.full ? '한 방에는 두 명만 들어갈 수 있어요. 새 방을 만들어 보세요.' : '친구가 나갔거나 인터넷이 끊겼어요.'), el('div', { className: 'acts' }, el('button', { type: 'button', className: 'go', on: () => lobby() }, '새 방 만들기'), el('button', { type: 'button', on: () => room({}) }, '혼자 하기')))
+}
+async function duo(net, names, seed, game) {
+  document.body.classList.add('playing')
+  const r = rng(seed), bots = shuffle(D.models.map((name, i) => ({ name, i, week: null })), r), puzzles = shuffle(D.puzzles, r).slice(0, 5)
+  const players = shuffle([...names.map((name, seat) => ({ name, seat, human: true, me: seat === net.seat })), ...bots], r).map((p, id) => ({ ...p, id, no: id + 1 }))
+  G = { n: 6, net, r, players, puzzles, rounds: puzzles.length, leave: 1, at: -1, mine: [], fooled: [], posts: [] }
+  const seats = [0, 1].map(k => players.find(p => p.seat === k)), here = G; G.me = seats[net.seat]; G.mate = seats[1 - net.seat]
+  const key = k => `${game}.${G.at}.${k}`, both = async (k, v) => { net.send(key(k), v); const o = await net.wait(key(k)); return net.seat ? [o, v] : [v, o] }
+  const idle = (m, t) => m.choose(el('p', { className: 'turn wait' }, t)), byId = id => alive().find(p => p.id === id) ?? null
+  while (G === here) {
+    next(); await G.ready; const [a, b] = await both('lines', !!G.lines); if (!a || !b) G.lines = null   // 한쪽만 설명을 받았으면 둘 다 쓰지 않는다
+    // 1. 둘이 동시에 답을 고른다
+    const mine = await new Promise(ok => pickWords(25, false, (pick, late) => ok({ pick, late }))); if (G.at === 0) top()
+    show(meta(), el('h2', {}, G.q.text), el('p', { className: 'sub' }, `내 답: ${spoken(mine.pick)}`), el('p', { className: 'turn wait' }, `${G.mate.name} 님이 고르기를 기다려요.`))
+    const fine = v => Array.isArray(v) && v.length === 3 && new Set(v).size === 3 && v.every(w => [0, 1, 2, 3, 4].includes(w)), picks = (await both('pick', mine.pick)).map(v => fine(v) ? v : [0, 1, 2])
+    G.ans = Object.fromEntries(alive().map(p => [p.id, p.human ? picks[p.seat] : reply(G.q, p)])); G.votes = suspect(alive(), G.ans, G.r)
+    // 2. 의심받는 사람부터 둘러댄다. 몰아가기는 라운드마다 순서를 바꾼다.
+    const m = table(mine.late), chat = el('input', { type: 'text', maxLength: 40, 'aria-label': '친구에게 한마디', placeholder: '친구에게 한마디 (AI는 못 들어요)', autocomplete: 'off' })
+    const talk = () => { const t = chat.value.trim(); if (t) { chat.value = ''; net.send('chat', t); m.put(G.me, t) } }; net.on('chat', t => m.log.isConnected && m.put(G.mate, String(t).slice(0, 40)))
+    chat.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) talk() }); m.foot.after(el('div', { className: 'acts chat' }, chat, el('button', { type: 'button', on: talk }, '보내기')))
+    let asked = 0; const order = G.at % 2 ? [1, 0] : [0, 1]
+    for (const k of order) {
+      const c = await grill(m, seats[k]); if (!c) continue; asked++; G.asked = c.list.length; let i
+      if (k === net.seat) { i = c.list.indexOf(await excusing(m, c)); net.send(key('ex' + k), i) } else { idle(m, `${G.mate.name} 님이 둘러댈 말을 고르고 있어요.`); i = await net.wait(key('ex' + k)); m.foot.replaceChildren() }
+      await excused(m, c, c.list[i])
+    }
+    m.rival = asked ? null : await spat(m); const first = G.votes.map(v => v.to), hits = []
+    for (const k of order) {
+      let v; if (k === net.seat) { if (hits[0]?.target === G.me && !hits[0].secret) await m.note(`${G.mate.name} 님이 당신을 찔렀어요. 이제 당신 차례예요.`); const x = await accusing(m, 30); v = { t: x.target?.id ?? null, w: x.w, k: x.kind, s: x.secret }; net.send(key('jab' + k), v) }
+      else { idle(m, `${G.mate.name} 님이 누구를 몰아갈지 고르고 있어요.`); v = await net.wait(key('jab' + k)); m.foot.replaceChildren() }
+      const t = byId(v?.t), target = t && t.seat !== k ? t : null, w = [0, 1, 2, 3, 4].includes(v?.w) ? v.w : null, kind = w == null || !target ? null : left(target, w) ? 'left' : v.k === 'rank' ? 'rank' : 'said', hit = { target, w, kind, secret: !!target && v?.s === true }
+      hits.push(hit); await push(m, seats[k], hit)
+    }
+    // AI도 매번 익명 글을 하나 쓴다. 그래서 친구가 쓴 글인지 AI가 쓴 글인지 알 수 없다.
+    const ghost = shuffle(G.votes, G.r)[0], gw = strange(ghost.from, ghost.to, G.ans, G.r), told = hits.map((h, i) => h.secret && { by: seats[order[i]], ...h }).filter(Boolean)
+    await bulletin(m, shuffle([...told, { by: ghost.from, target: ghost.to, w: gw, kind: left(ghost.to, gw) ? 'left' : left(ghost.from, gw) ? 'said' : 'rank' }], G.r))
+    // 3. 둘이 동시에 투표한다. s는 두 화면의 의심이 같은지 보는 표시다.
+    const my = hits[order.indexOf(net.seat)].target, s = G.votes.map(v => v.to.id).join(''), vote = await ballot(m, my, 20); idle(m, `${G.mate.name} 님의 투표를 기다려요.`)
+    const slips = await both('vote', { t: vote.id, s }); if (slips.some(x => x?.s !== s)) throw new Error('apart')
+    const thrown = slips.map((x, k) => { const t = byId(x.t); return t && t.seat !== k ? t : alive().find(bot) })
+    const { before, out, h2, sub, tail, tied } = await unseal([...G.votes.map((v, i) => ({ ...v, first: first[i] })), ...thrown.map((to, k) => ({ from: seats[k], to }))])
+    // 4. 결과. 한 사람이 들키면 남은 사람이 이긴다.
+    const p = out[0], last = G.at + 1 >= G.rounds, over = p.human || last, stab = thrown[1 - net.seat] === G.me, mineStab = thrown[net.seat] === G.mate, mateNo = G.mate.name
+    const onward = el('button', { type: 'button', className: 'go' }, '다음 라운드'), go = el('div', { className: 'acts' }, onward)
+    h2.textContent = p.me ? '당신이 먼저 들켰어요' : p.human ? `${mateNo} 님이 먼저 들켰어요` : last ? '둘 다 끝까지 속였어요' : `${p.no}번 ${i_ga(p.name)} 쫓겨났어요`
+    sub.textContent = tied + (p.me ? `${slip(p)} ${mateNo} 님 혼자 살아남았어요. 커피는 당신이 사세요.` : p.human ? `${slip(p)} 당신이 이겼어요. 커피 얻어 마실 차례예요.` : last ? 'AI들은 끝내 몰랐어요. 공동 승리예요.' : '둘 다 살아남았어요.')
+    tail.append(...[(stab || mineStab) && el('p', { className: 'stab' }, stab && mineStab ? '둘이 서로에게 투표했어요!' : stab ? `${mateNo} 님이 당신에게 투표했어요!` : `당신이 ${mateNo} 님에게 투표했어요!`), !over && go, over && el('div', { className: 'bbs' }, el('h4', {}, '익명 글, 글쓴이 공개'), el('ul', {}, G.posts.map(p => el('li', { className: p.by.human && p.target.human ? 'hot' : '' }, el('p', {}, p.text), el('small', {}, `${p.round}라운드, 글쓴이 `, el('b', {}, p.by.me ? '나' : p.by.name)))))), !p.human && farewell(p, before),
+      el('h3', { style: 'margin-top:28px' }, '이번 라운드의 답'), answers(chip, before), cite(G.q.slug)].filter(Boolean)); h2.focus({ preventScroll: true })
+    if (over) { G.result = p.me ? 'lose' : p.human ? 'win' : 'both'; return }
+    await Promise.race([net.wait(key('next')).then(() => new Promise(ok => { onward.textContent = `${mateNo} 님이 다음 라운드로 넘겼어요`; setTimeout(ok, 2500) })), new Promise(ok => onward.addEventListener('click', () => { net.send(key('next'), 1); ok() }))])   // 먼저 누른 쪽을 따라간다
+  }
+}
+async function again(net, n) {
+  document.body.classList.remove('playing')
+  const say = el('p', { className: 'say', role: 'status' }), text = { win: '내가 이겼다. 커피 사.', lose: '내가 먼저 들켰다.', both: '둘 다 끝까지 살아남았다.' }[G.result]
+  const click = await new Promise((ok, no) => {
+    const more = el('button', { type: 'button', className: 'go', on: () => { net.send(n + '.again', 1); ok(true) } }, '한 판 더'); net.wait(n + '.again').then(() => ok(true), no)
+    $('.result').append(el('div', { className: 'dare' }, el('h3', {}, '한 판 더 할까요?'), el('p', { className: 'sub' }, '문제와 자리가 새로 바뀌어요. 한 명만 눌러도 바로 시작해요.'), more, say), el('div', { className: 'acts' }, el('button', { type: 'button', on: () => send(`온리미 친구 방: ${text}`, new URL(B.home, location.href).href, say) }, '결과 보내기'), el('button', { type: 'button', on: () => ok(false) }, '방 나가기')))
+  })
+  if (!click) { net.close(); net.onlost = null; lobby() }
+  return click
+}
+// 연습 상대: 연결 없이 친구 역할을 한다
+function sparring() {
+  const one = list => list[Math.floor(Math.random() * list.length)], hear = new Map()
+  const think = k => {
+    const [, , what] = k.split('.'), ai = alive().filter(bot), h = G.votes && heat(G.votes)
+    if (what === 'lines') return !!G.lines
+    if (what === 'pick') { const a = [...(Math.random() < .75 ? reply(G.q, one(ai)) : [])]; while (a.length < 3) a.push([0, 1, 2, 3, 4].find(w => !a.includes(w))); return a }
+    if (what.startsWith('ex')) return Math.floor(Math.random() * G.asked)
+    if (what.startsWith('jab')) { const t = Math.random() < .35 ? G.me : one(ai), w = one([0, 1, 2, 3, 4].filter(w => left(t, w) || Math.random() < .5)) ?? G.ans[t.id][0]; return { t: t.id, w, k: Math.random() < .4 ? 'rank' : 'said', s: Math.random() < .4 } }
+    if (what === 'vote') return { t: (Math.random() < .3 ? G.me : [...ai].sort((a, b) => (h.get(b) ?? 0) - (h.get(a) ?? 0))[0]).id, s: G.votes.map(v => v.to.id).join('') }
+  }
+  let dead = false, no = () => {}
+  return { seat: 0, send() {}, on: (k, f) => hear.set(k, f), close() { dead = true; no(new Error('lost')) },
+    wait: k => dead ? Promise.reject(new Error('lost')) : k === 'hello' ? Promise.resolve({ mark: mark(), name: '연습 친구' }) : /(next|again)$/.test(k) ? new Promise(() => {}) : new Promise((ok, bad) => { no = bad; setTimeout(() => ok(think(k)), calm ? 0 : 700 + Math.random() * 1300) }) }
 }
 
 // ── 시작 ──
@@ -354,7 +527,9 @@ if (B.page === 'friend') {
   $('#free')?.addEventListener('click', () => enter(() => room({ n: +$('#n').value, cat: $('#cat').value })))
   for (const b of document.querySelectorAll('[data-play]')) b.addEventListener('click', () => enter(() => room({ first: D.puzzles.find(p => p.slug === b.dataset.play) ?? null })))
   for (const b of document.querySelectorAll('[data-cat]')) b.addEventListener('click', () => enter(() => room({ cat: b.dataset.cat })))
-  if ('auto' in board.dataset) {
+  $('#duo')?.addEventListener('click', () => lobby())
+  if (/^\d{5}$/.test(q.get('room') ?? '')) lobby(q.get('room'))
+  else if ('auto' in board.dataset) {
     const { daily: was, streak } = store.get()
     if (was?.date === kst()) board.replaceChildren(el('h2', {}, '오늘의 방은 끝냈어요'), el('p', { className: 'sub' }, `${was.text}${streak?.n > 0 ? ` ${streak.n}일 연속 생존 중이에요.` : ''} 밤 12시에 새 방이 열려요.`), el('div', { className: 'acts' }, el('button', { type: 'button', className: 'go', on: () => enter(() => room({})) }, '아무 방이나 들어가기')), el('p', { className: 'say', id: 'status', 'aria-live': 'polite' }))
     else enter(() => room({ daily: true, opening: true }))

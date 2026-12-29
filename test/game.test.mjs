@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { accuse, distance, excuse, mask, oddest, plan, rng, shuffle, strange, suspect, tally } from '../src/engine.js'
-import { countFacts } from '../lib/facts.mjs'
+import { accuse, crowd, stance, distance, excuse, mask, oddest, plan, rng, shuffle, strange, suspect, tally } from '../src/engine.js'
+import { countFacts, speech } from '../lib/facts.mjs'
+import { CAST, castDefs, habit, lookOf } from '../lib/cast.mjs'
+import { PLAIN, POST, VOICES } from '../src/voice.js'
 import { clues, inOrder, label, makePuzzle, pastAnswers, tidy } from '../lib/puzzle.mjs'
 
 const P = [0, 1, 2, 3].map(id => ({ id, me: id === 3 })), me = P[3]
@@ -16,7 +18,7 @@ test('떠넘기기: 근거가 맞으면 넘어오고, 같은 답을 공격하면
   const ans = { 0: [0, 1, 2], 1: [0, 1, 2], 2: [3, 0, 1], 3: [0, 4, 1] }, v = suspect(P, ans, () => 0)
   const good = accuse(v, me, P[2], 3, ans, () => 0); assert.ok(good.filter(x => x.to === P[2]).length >= 2)
   const miss = accuse(v, me, P[2], 2, { ...ans, 0: [2, 0, 1], 1: [0, 1, 4], 2: [3, 0, 1] }, () => 0); assert.equal(miss[0].mood, 'strong'); assert.equal(miss[1].mood, 'against')
-  const bad = accuse(v, me, P[0], 0, ans, () => 0); assert.equal(bad[1].mood, 'against'); assert.equal(bad[1].score.get(me), v[1].score.get(me) + 2)
+  const bad = accuse(v, me, P[0], 0, ans, () => 0); assert.equal(bad[1].mood, 'against'); assert.equal(bad[1].score.get(me), v[1].score.get(me) + 3)
 })
 test('같은 씨앗은 같은 판, 방 크기별 라운드', () => {
   assert.deepEqual(shuffle([1, 2, 3, 4, 5, 6], rng('a')), shuffle([1, 2, 3, 4, 5, 6], rng('a')))
@@ -74,4 +76,44 @@ test('글에서 먼저 말한 이름이 있으면 혼자 딴소리한 것으로 
   const one = (text, name) => ({ status: 'ok', response_text: text, entities: [{ name, rank: 1 }] })
   const q = text => ({ question: { slug: 's', text: '질문' }, responses: models.map((m, i) => ({ model_id: m.model_id, ...(i === 5 ? one(text, '키위웹툰') : one('네이버웹툰이 좋아요.', '네이버웹툰')) })) })
   assert.equal(countFacts([q('네이버 웹툰이나 키위웹툰이 있습니다.')], models).lone.length, 0); assert.equal(countFacts([q('키위웹툰이 있습니다.')], models).lone.length, 1)
+})
+test('친구 방: 사람은 의심하는 쪽에 끼지 않고, 의심은 받는다', () => {
+  const two = P.map(p => p.id === 2 ? { ...p, human: true } : p), ans = { 0: [0, 1, 2], 1: [0, 1, 2], 2: [4, 3, 2], 3: [0, 1, 2] }, v = suspect(two, ans)
+  assert.deepEqual(v.map(x => x.from.id), [0, 1]); assert.ok(v.every(x => x.to === two[2]))
+})
+test('친구 방: 같은 씨앗이면 두 화면의 판이 똑같이 흘러간다', () => {
+  const play = () => { const r = rng('방#1'), ans = { 0: [0, 1, 2], 1: [1, 0, 2], 2: [3, 0, 1], 3: [0, 4, 1] }; let v = suspect(P, ans, r); v = accuse(v, me, P[2], 3, ans, r); v = excuse(v, me, 'pass', P[1], r); return [v.map(x => x.to.id), tally(P, ans, v, 1, r).out[0].id, r()] }
+  assert.deepEqual(play(), play())
+})
+test('캐릭터 여섯은 모두 같은 가짓수의 대사를 갖고, 배포할 그림이 있다', () => {
+  assert.equal(VOICES.length, CAST.length); const kinds = o => Object.entries(o).map(([k, v]) => k + typeof v).sort()
+  for (const v of VOICES) { assert.deepEqual(kinds(v), kinds(PLAIN)); for (const f of Object.values(v)) if (typeof f === 'function') assert.doesNotMatch(f(3, '이름', 2), /undefined|NaN|\[object/) }
+  for (const [i, c] of CAST.entries()) { assert.equal(lookOf(c.name), i); for (const m of ['', 'm', 'h']) assert.ok(castDefs.includes(`id="c${i}${m}"`)) }
+  assert.equal(lookOf('처음 보는 AI'), -1); assert.deepEqual(models.map(label).map(lookOf).sort(), [0, 1, 2, 3, 4, 5])
+})
+test('말버릇: 링크 주소는 말로 세지 않고, 가장이라는 말은 정말 그럴 때만 쓴다', () => {
+  assert.equal(speech('좋아요. ([a.com](https://a.com/?utm=1)) https://b.c/?q=1 [1, 2]'), '좋아요.')
+  const names = CAST.map(c => c.name), F = { yo: Array(6).fill(50), alone: Array(6).fill(1), full: 10, habits: { ask: [80, 1, 1, 1, 1, 90], emoji: Array(6).fill(1), table: Array(6).fill(1), length: Array(6).fill(9), opening: Array(6).fill(9) } }
+  assert.doesNotMatch(habit(F, names, 0), /여섯 중 가장/); F.habits.ask[5] = 2; assert.match(habit(F, names, 0), /80%.*여섯 중 가장 많이요/); assert.equal(habit(F, ['모르는 AI'], 0), '')
+})
+test('따지는 근거: 여럿이 말한 걸 뺐거나 혼자 꺼낸 이름을 먼저 고른다', () => {
+  const ans = { 0: [0, 1, 2], 1: [0, 2, 1], 2: [2, 0, 3], 3: [1, 2, 4] }
+  assert.deepEqual(crowd(me, 0, ans), { said: 3, not: 0, apart: 0, all: 3 }); assert.deepEqual(crowd(me, 4, ans), { said: 0, not: 3, apart: 0, all: 3 })
+  assert.equal(strange(P[0], me, ans), 0)   // 셋 다 말한 0을 빼놓았고, 0번은 그걸 첫 번째로 말했다
+})
+test('표 한 줄에서는 그 이름이 나온 칸부터만 쓴다', () => {
+  assert.equal(clues('근교 여행 | 오사카 | 먹거리 외에도 교토, 나라 등 근교 여행을 즐기기 좋습니다.', ['교토'])[0].text, '먹거리 외에도 교토, 나라 등 근교 여행을 즐기기 좋습니다.')
+  assert.equal(clues('테마 여행 | 도쿄 | 도시 규모가 크고 선택지가 다양합니다.', ['도쿄'])[0].text, '도쿄 – 도시 규모가 크고 선택지가 다양합니다.')
+  assert.equal(clues('5위 | 한국전력기술 | 1억 97만 원 | 4,313만 원 (14위)', ['한국전력기술']).length, 0)
+})
+test('따지는 방법마다 편드는 AI가 다르다', () => {
+  assert.deepEqual([0, 1, 2, 4].map(mine => stance('said', 0, mine)), ['against', 'against', 'against', 'strong'])
+  assert.deepEqual([0, 1, 2, 4].map(mine => stance('left', 4, mine)), ['strong', 'weak', 'weak', 'against'])
+  assert.deepEqual([0, 1, 2, 4].map(mine => stance('rank', 0, mine)), ['against', 'weak', 'strong', 'none'])
+})
+test('익명 글: 역풍이 없고 효과는 절반이며, 글투로 글쓴이를 알 수 없다', () => {
+  const ans = { 0: [0, 1, 2], 1: [1, 2, 0], 2: [0, 2, 1], 3: [0, 1, 2] }, v = suspect(P, ans, () => 0), loud = accuse(v, me, P[2], 0, ans, () => 0, 'rank'), soft = accuse(v, me, P[2], 0, ans, () => 0, 'rank', true), up = (x, i, p) => Math.round(x[i].score.get(p) - v[i].score.get(p))
+  assert.equal(loud[0].mood, 'against'); assert.equal(up(loud, 0, me), 3); assert.equal(up(loud, 1, P[2]), 6)
+  assert.equal(soft[0].mood, 'none'); assert.equal(up(soft, 0, me), 0); assert.equal(up(soft, 1, P[2]), 3)
+  assert.deepEqual(Object.keys(POST), ['said', 'left', 'rank', 'hush']); for (const f of Object.values(POST)) assert.doesNotMatch(f(3, '이름', 1), /undefined/)
 })

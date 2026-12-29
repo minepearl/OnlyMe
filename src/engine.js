@@ -17,10 +17,11 @@ export const shuffle = (list, r = Math.random) => {
 const place = (answer, word) => { const i = answer.indexOf(word); return i < 0 ? 4 : i }
 export const distance = (a, b) => [0, 1, 2, 3, 4].reduce((d, w) => d + Math.abs(place(a, w) - place(b, w)), 0)
 
-// AI의 의심: 자기 답과 가장 다른 참가자를 의심한다.
+// AI의 의심: 증거는 없으니, 자기 답과도 다른 모두의 답과도 가장 동떨어진 참가자를 의심한다.
 export function suspect(players, answers, r = Math.random) {
-  return players.filter(p => !p.me).map(from => {
-    const score = new Map(players.filter(t => t !== from).map(t => [t, distance(answers[from.id], answers[t.id])]))
+  const apart = new Map(players.map(t => [t, players.reduce((s, o) => s + distance(answers[t.id], answers[o.id]), 0) / (players.length - 1 || 1) / 2]))
+  return players.filter(p => !p.me && !p.human).map(from => {   // human: 친구 방에서 같이 숨은 사람
+    const score = new Map(players.filter(t => t !== from).map(t => [t, distance(answers[from.id], answers[t.id]) + apart.get(t)]))
     return { from, score, to: most(score, r) }
   })
 }
@@ -29,20 +30,22 @@ const most = (score, r) => {
   return list[Math.floor(r() * list.length)]
 }
 
-// 사람의 지목: 누구의 어떤 답이 수상한지 근거를 댄다.
-// 그 단어를 3등 안에 안 둔 AI는 크게, 다른 자리에 둔 AI는 조금 흔들린다.
-// 똑같은 자리에 둔 AI에게는 역효과가 나서 지목한 사람을 의심한다.
-// word가 target의 답에 있으면 왜 말했냐고, 없으면 왜 빼놨냐고 따지는 것이다.
-export function accuse(votes, me, target, word, answers, r = Math.random) {
-  const at = place(answers[target.id], word), left = at === 4
+// 사람의 지목: 누구의 어떤 답이 수상한지 근거를 댄다. 따지는 방법(kind)은 셋이다.
+//   said 왜 말했냐: 그 이름을 뺀 AI가 편들고, 자기도 말한 AI는 발끈한다.
+//   left 왜 빼놨냐: 그 이름을 말한 AI가 편들고(맨 먼저 말했으면 크게), 자기도 뺀 AI는 발끈한다.
+//   rank 왜 그 등수냐: 다른 등수에 둔 AI가 편들고(두 칸 차이면 크게), 같은 등수에 둔 AI는 발끈한다. 안 말한 AI는 끼지 않는다.
+// quiet: 익명 글. 발끈하는 AI가 없는 대신 효과가 절반이다.
+export const stance = (kind, at, mine) => kind === 'left' ? (mine === 4 ? 'against' : mine === 0 ? 'strong' : 'weak')
+  : kind === 'rank' ? (mine === 4 ? 'none' : mine === at ? 'against' : Math.abs(mine - at) > 1 ? 'strong' : 'weak') : mine === 4 ? 'strong' : 'against'
+export function accuse(votes, me, target, word, answers, r = Math.random, kind = null, quiet = false) {
+  const at = place(answers[target.id], word); kind ??= at === 4 ? 'left' : 'said'
   return votes.map(v => {
     if (v.from === target) return { ...v, first: v.to, mood: 'target' }
-    const mine = place(answers[v.from.id], word), score = new Map(v.score)
-    const mood = mine === at ? 'against' : (left ? mine === 0 : mine === 4) ? 'strong' : 'weak'
-    if (mood === 'against') score.set(me, score.get(me) + 2)
-    else score.set(target, score.get(target) + (mood === 'strong' ? 4 : 1))
+    const mood = stance(kind, at, place(answers[v.from.id], word)), score = new Map(v.score)
+    if (mood === 'against') { if (!quiet) score.set(me, score.get(me) + 3) }
+    else if (mood !== 'none') score.set(target, score.get(target) + (mood === 'strong' ? 6 : 2) / (quiet ? 2 : 1))
     const top = Math.max(...score.values())
-    return { ...v, score, first: v.to, mood, to: score.get(v.to) === top ? v.to : most(score, r) }
+    return { ...v, score, first: v.to, mood: quiet && mood === 'against' ? 'none' : mood, to: score.get(v.to) === top ? v.to : most(score, r) }
   })
 }
 
@@ -58,10 +61,16 @@ export function sway(votes, deltas, r = Math.random) {
 // 추궁받았을 때의 대답. right: 그 이름에 맞는 설명, wrong: 다른 이름의 설명, pass: 같은 이름을 말한 참가자에게 넘기기
 export const EXCUSE = { right: -3, plain: -1, pass: 0, honest: 1, wrong: 2, silent: 2 }
 export const excuse = (votes, me, kind, other, r) => sway(votes, [[me, EXCUSE[kind]], ...(other ? [[other, 2]] : [])], r)
-// from이 보기에 target의 답에서 가장 이상한 단어. 말한 것도, 빼놓은 것도 따진다.
+// 그 이름을 두고 target 말고 몇 명이 말했고(said), 몇 명이 뺐고(not), 몇 명이 다른 등수에 뒀나(apart)
+export function crowd(target, word, answers) {
+  const at = place(answers[target.id], word), others = Object.entries(answers).filter(([id]) => +id !== target.id).map(([, a]) => place(a, word)), said = others.filter(p => p < 4).length
+  return { said, not: others.length - said, apart: at === 4 ? 0 : others.filter(p => p < 4 && p !== at).length, all: others.length }
+}
+// from이 target에게 따질 이름. 여럿이 말한 걸 혼자 빼놨거나 아무도 안 한 말을 혼자 한 것처럼, 근거가 큰 것부터 고른다.
 export function strange(from, target, answers, r = Math.random) {
   const mine = answers[from.id], theirs = answers[target.id], gap = w => Math.abs(place(mine, w) - place(theirs, w))
-  const all = [...new Set([...theirs, ...mine])], top = Math.max(...all.map(gap)), list = all.filter(w => gap(w) === top)
+  const proof = w => { const c = crowd(target, w, answers); return !gap(w) ? 0 : mine.includes(w) && theirs.includes(w) ? c.apart * 1.1 : theirs.includes(w) ? c.not : c.said }
+  const all = [...new Set([...theirs, ...mine])], weigh = w => proof(w) * 10 + gap(w), top = Math.max(...all.map(weigh)), list = all.filter(w => weigh(w) === top)
   return top ? list[Math.floor(r() * list.length)] : theirs[0]
 }
 
