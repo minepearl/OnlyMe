@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { accuse, crowd, stance, distance, excuse, mask, oddest, plan, rng, shuffle, strange, suspect, tally } from '../src/engine.js'
+import { accuse, double, crowd, stance, distance, excuse, mask, oddest, plan, rng, shuffle, strange, suspect, tally } from '../src/engine.js'
 import { countFacts, speech } from '../lib/facts.mjs'
 import { CAST, castDefs, habit, lookOf } from '../lib/cast.mjs'
 import { PLAIN, POST, VOICES } from '../src/voice.js'
@@ -17,7 +17,7 @@ test('가장 튀는 참가자가 의심받고 쫓겨난다', () => {
 test('떠넘기기: 근거가 맞으면 넘어오고, 같은 답을 공격하면 역효과', () => {
   const ans = { 0: [0, 1, 2], 1: [0, 1, 2], 2: [3, 0, 1], 3: [0, 4, 1] }, v = suspect(P, ans, () => 0)
   const good = accuse(v, me, P[2], 3, ans, () => 0); assert.ok(good.filter(x => x.to === P[2]).length >= 2)
-  const miss = accuse(v, me, P[2], 2, { ...ans, 0: [2, 0, 1], 1: [0, 1, 4], 2: [3, 0, 1] }, () => 0); assert.equal(miss[0].mood, 'strong'); assert.equal(miss[1].mood, 'against')
+  const miss = accuse(v, me, P[2], 2, { ...ans, 0: [2, 0, 1], 1: [0, 1, 4], 2: [3, 0, 1], 3: [2, 4, 1] }, () => 0); assert.equal(miss[0].mood, 'strong'); assert.equal(miss[1].mood, 'against')
   const bad = accuse(v, me, P[0], 0, ans, () => 0); assert.equal(bad[1].mood, 'against'); assert.equal(bad[1].score.get(me), v[1].score.get(me) + 3)
 })
 test('같은 씨앗은 같은 판, 방 크기별 라운드', () => {
@@ -111,9 +111,16 @@ test('따지는 방법마다 편드는 AI가 다르다', () => {
   assert.deepEqual([0, 1, 2, 4].map(mine => stance('left', 4, mine)), ['strong', 'weak', 'weak', 'against'])
   assert.deepEqual([0, 1, 2, 4].map(mine => stance('rank', 0, mine)), ['against', 'weak', 'strong', 'none'])
 })
+test('자기도 똑같이 답해 놓고 따지면 편들던 AI까지 돌아선다. 익명 글은 그대로 통한다', () => {
+  const ans = { 0: [0, 1, 2], 1: [1, 2, 0], 2: [3, 0, 1], 3: [3, 1, 0] }, v = suspect(P, ans, () => 0), up = (x, i, p) => Math.round(x[i].score.get(p) - v[i].score.get(p))
+  assert.ok(double(me, P[2], 3, ans, 'said')); assert.ok(!double(me, P[2], 0, ans, 'rank'))
+  const loud = accuse(v, me, P[2], 3, ans, () => 0, 'said'), soft = accuse(v, me, P[2], 3, ans, () => 0, 'said', true)
+  assert.equal(loud[0].mood, 'same'); assert.equal(up(loud, 0, P[2]), 0); assert.equal(up(loud, 0, me), 2)
+  assert.equal(soft[0].mood, 'strong'); assert.equal(up(soft, 0, P[2]), 3); assert.equal(up(soft, 0, me), 0)
+})
 test('익명 글: 역풍이 없고 효과는 절반이며, 글투로 글쓴이를 알 수 없다', () => {
-  const ans = { 0: [0, 1, 2], 1: [1, 2, 0], 2: [0, 2, 1], 3: [0, 1, 2] }, v = suspect(P, ans, () => 0), loud = accuse(v, me, P[2], 0, ans, () => 0, 'rank'), soft = accuse(v, me, P[2], 0, ans, () => 0, 'rank', true), up = (x, i, p) => Math.round(x[i].score.get(p) - v[i].score.get(p))
+  const ans = { 0: [0, 1, 2], 1: [1, 2, 0], 2: [0, 2, 1], 3: [1, 0, 2] }, v = suspect(P, ans, () => 0), loud = accuse(v, me, P[2], 0, ans, () => 0, 'rank'), soft = accuse(v, me, P[2], 0, ans, () => 0, 'rank', true), up = (x, i, p) => Math.round(x[i].score.get(p) - v[i].score.get(p))
   assert.equal(loud[0].mood, 'against'); assert.equal(up(loud, 0, me), 3); assert.equal(up(loud, 1, P[2]), 6)
   assert.equal(soft[0].mood, 'none'); assert.equal(up(soft, 0, me), 0); assert.equal(up(soft, 1, P[2]), 3)
-  assert.deepEqual(Object.keys(POST), ['said', 'left', 'rank', 'hush']); for (const f of Object.values(POST)) assert.doesNotMatch(f(3, '이름', 1), /undefined/)
+  assert.deepEqual(Object.keys(POST), ['said', 'left', 'rank', 'hush', 'too']); for (const f of Object.values(POST)) assert.doesNotMatch(f(3, '이름', 1), /undefined/)
 })

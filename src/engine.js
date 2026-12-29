@@ -35,14 +35,19 @@ const most = (score, r) => {
 //   left 왜 빼놨냐: 그 이름을 말한 AI가 편들고(맨 먼저 말했으면 크게), 자기도 뺀 AI는 발끈한다.
 //   rank 왜 그 등수냐: 다른 등수에 둔 AI가 편들고(두 칸 차이면 크게), 같은 등수에 둔 AI는 발끈한다. 안 말한 AI는 끼지 않는다.
 // quiet: 익명 글. 발끈하는 AI가 없는 대신 효과가 절반이다.
+// 자기도 똑같이 답해 놓고 대놓고 따지면(same) 편들 AI도 넘어오지 않고 되레 따진 쪽을 의심한다. 익명 글은 누가 썼는지 모르니 그대로 통한다.
 export const stance = (kind, at, mine) => kind === 'left' ? (mine === 4 ? 'against' : mine === 0 ? 'strong' : 'weak')
   : kind === 'rank' ? (mine === 4 ? 'none' : mine === at ? 'against' : Math.abs(mine - at) > 1 ? 'strong' : 'weak') : mine === 4 ? 'strong' : 'against'
+// 따지는 쪽도 그 이름을 두고 상대와 똑같이 했나
+export const double = (me, target, word, answers, kind) => stance(kind, place(answers[target.id], word), place(answers[me.id], word)) === 'against'
 export function accuse(votes, me, target, word, answers, r = Math.random, kind = null, quiet = false) {
   const at = place(answers[target.id], word); kind ??= at === 4 ? 'left' : 'said'
+  const same = !quiet && double(me, target, word, answers, kind)
   return votes.map(v => {
     if (v.from === target) return { ...v, first: v.to, mood: 'target' }
-    const mood = stance(kind, at, place(answers[v.from.id], word)), score = new Map(v.score)
+    const side = stance(kind, at, place(answers[v.from.id], word)), mood = same && ['strong', 'weak'].includes(side) ? 'same' : side, score = new Map(v.score)
     if (mood === 'against') { if (!quiet) score.set(me, score.get(me) + 3) }
+    else if (mood === 'same') score.set(me, score.get(me) + 2)
     else if (mood !== 'none') score.set(target, score.get(target) + (mood === 'strong' ? 6 : 2) / (quiet ? 2 : 1))
     const top = Math.max(...score.values())
     return { ...v, score, first: v.to, mood: quiet && mood === 'against' ? 'none' : mood, to: score.get(v.to) === top ? v.to : most(score, r) }
