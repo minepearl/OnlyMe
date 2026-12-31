@@ -451,7 +451,7 @@ function friend(mine) {
 
 // ── 친구 방: 네 명까지 함께 숨는다 ──
 const tidyName = v => (String(v ?? '').replace(/[\p{C}<>]/gu, '').trim() || '친구').slice(0, 8)
-const mark = () => `7/${D.week}/${D.puzzles.length}/${D.puzzles.reduce((h, p) => (h * 31 + p.slug.length * 7 + p.words.join('').length) % 1e9, 7)}`   // 두 화면의 문제가 같은지
+const mark = () => `8/${D.week}/${D.puzzles.length}/${D.puzzles.reduce((h, p) => (h * 31 + p.slug.length * 7 + p.words.join('').length) % 1e9, 7)}`   // 두 화면의 문제가 같은지
 function lobby(invited = '', tell = '') {
   document.body.classList.add('playing'); clearInterval(timer)
   const name = el('input', { id: 'nick', type: 'text', maxLength: 8, autocomplete: 'off', placeholder: '친구 화면에 보일 이름', value: store.get().nick ?? '' })
