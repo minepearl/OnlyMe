@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { GenRank, QuotaError } from '../lib/api.mjs'
 import { label, makePuzzle, pastAnswers } from '../lib/puzzle.mjs'
 import { countFacts } from '../lib/facts.mjs'
+import { fetchPrizes } from '../lib/prize.mjs'
 import { oddest } from '../src/engine.js'
 
 if (!process.env.GENRANK_API_KEY) {
@@ -18,12 +19,16 @@ const dir = path.resolve(process.env.DATA_DIR || fileURLToPath(new URL('../data'
 const read = f => readFile(path.join(dir, f), 'utf8').then(JSON.parse)
 const config = JSON.parse(await readFile(new URL('../data/config.json', import.meta.url), 'utf8'))
 const old = await read('rooms.json').catch(() => null)
+const pack = rooms => JSON.stringify(rooms, null, 0).replaceAll('{"slug":', '\n{"slug":')
 const api = new GenRank({ key: process.env.GENRANK_API_KEY, base: process.env.GENRANK_API_BASE, cacheDir: process.env.CACHE_DIR })
 
 const { runs } = await api.get('/runs', { scope: 'national' })
 const done = [...new Set(runs.filter(r => r.status === 'completed').map(r => r.week_start))].sort().reverse(), week = done[0]
 if (!week) throw new Error('끝난 측정이 아직 없어요. 나중에 다시 실행해 주세요.')
 if (!quick && !force && old?.status === 'live' && old.week === week && old.complete) {
+  if (!old.prizes) try {   // 문제는 그대로 두고 벌칙 가게만 채운다
+    const prizes = await fetchPrizes(api, week); if (Object.keys(prizes).length) { await writeFile(path.join(dir, 'rooms.json'), pack({ ...old, prizes })); console.log('벌칙을 살 곳을 받아 넣었어요.') }
+  } catch (e) { console.log(`벌칙을 살 곳은 받지 못했어요: ${e.message}`) }
   console.log(`${week} 주는 이미 만들었어요. 다시 만들려면 --force를 붙이세요.`); process.exit(0)
 }
 console.log(`${week} 주의 답변으로 문제를 냅니다`)
@@ -120,10 +125,11 @@ if (puzzles.length < 5 && stopped) { console.log('아직 문제가 모자라 사
 if (puzzles.length < 5) throw new Error('문제가 5개도 안 나와 저장하지 않았어요. 이전 문제를 그대로 둡니다.')
 if (stopped && old?.status === 'live' && old.complete) { console.log('이전 주 문제를 그대로 둡니다.'); process.exit(0) }
 const cats = Object.fromEntries([...new Set(puzzles.flatMap(p => [p.cat, p.leaf]))].filter(Boolean).map(k => [k, cat.get(k).name_ko]))
-const rooms = { status: 'live', complete: !stopped, week, models: names, asked, cats, facts: countFacts(counted, models),
+const prizes = stopped ? null : await fetchPrizes(api, week).catch(() => null)   // 못 받아도 문제는 그대로 쓴다
+const rooms = { status: 'live', complete: !stopped, week, models: names, asked, cats, facts: countFacts(counted, models), ...(prizes ? { prizes } : {}),
   puzzles: puzzles.map(({ keys, score, lost, ...p }) => p) }
 await mkdir(path.join(dir, 'weeks'), { recursive: true })
-await writeFile(path.join(dir, 'rooms.json'), JSON.stringify(rooms, null, 0).replaceAll('{"slug"', '\n{"slug"'))
+await writeFile(path.join(dir, 'rooms.json'), pack(rooms))
 // 친구에게 보낸 문제가 4주 동안 열리도록 지난 문제를 남긴다.
 await writeFile(path.join(dir, 'weeks', week + '.json'), JSON.stringify({ week, models: names, puzzles: puzzles.map(p => ({ slug: p.slug, text: p.text, words: p.words, a: p.a })) }))
 for (const f of (await readdir(path.join(dir, 'weeks'))).sort().reverse().slice(4)) await rm(path.join(dir, 'weeks', f))

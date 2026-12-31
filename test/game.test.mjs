@@ -1,4 +1,6 @@
 import test from 'node:test'
+import * as bet from '../src/bet.js'
+import { countShops } from '../lib/prize.mjs'
 import assert from 'node:assert/strict'
 import { accuse, double, crowd, stance, distance, excuse, mask, oddest, plan, rng, shuffle, strange, suspect, tally } from '../src/engine.js'
 import { countFacts, speech } from '../lib/facts.mjs'
@@ -127,4 +129,28 @@ test('익명 글: 역풍이 없고 효과는 절반이며, 글투로 글쓴이�
   assert.equal(loud[0].mood, 'against'); assert.equal(up(loud, 0, me), 3); assert.equal(up(loud, 1, P[2]), 6)
   assert.equal(soft[0].mood, 'none'); assert.equal(up(soft, 0, me), 0); assert.equal(up(soft, 1, P[2]), 3)
   assert.deepEqual(Object.keys(POST), ['said', 'left', 'rank', 'hush', 'too']); for (const f of Object.values(POST)) assert.doesNotMatch(f(3, '이름', 1), /undefined/)
+})
+
+test('내기 장부: 주소에 적고 읽으면 그대로다', () => {
+  const b = { date: '2027-01-02', prize: 'chicken', list: [{ name: '민준', round: 2, votes: 5 }, { name: 'a.b', round: 6, votes: 0 }] }
+  assert.deepEqual(bet.read(bet.write(b)), b)
+  for (const bad of [null, '', 'x', '2027-01-02~toString~1.1.a', '2027-1-2~coffee~1.1.a']) assert.equal(bet.read(bad), null)
+  assert.deepEqual(bet.read('2027-01-02~coffee~7.1.a~1.1.<b>~0.0.c~1.999.d').list, [{ name: 'b', round: 1, votes: 1 }])
+  assert.equal(bet.read('2027-01-02~coffee~' + Array.from({ length: 40 }, (_, i) => `1.1.n${i}`).join('~')).list.length, 12)
+})
+test('내기 장부: 갈라진 주소를 합치고, 어제 장부는 섞지 않는다', () => {
+  const me = { name: '나', round: 3, votes: 4 }, a = { name: '가', round: 1, votes: 6 }, b = { name: '다', round: 6, votes: 1 }, day = (date, list) => ({ date, prize: 'coffee', list })
+  assert.deepEqual(new Set(bet.merge(day('2027-01-02', [me, a]), day('2027-01-02', [a, b])).list.map(p => p.name)), new Set(['나', '가', '다']))
+  assert.deepEqual(bet.merge(day('2027-01-01', [a]), day('2027-01-02', [b])).list, [b])
+})
+test('꼴찌: 먼저 들킨 사람, 같은 라운드면 표를 더 받은 사람', () => {
+  const p = (name, round, votes) => ({ name, round, votes })
+  assert.equal(bet.losers([p('가', 1, 1)]), null); assert.deepEqual(bet.losers([p('가', 6, 1), p('나', 6, 1)]), [])
+  assert.deepEqual(bet.losers([p('가', 3, 9), p('나', 2, 1), p('다', 2, 4)]).map(x => x.name), ['다'])
+  assert.match(bet.verdict({ prize: 'coffee', list: [p('가', 6, 0), p('나', 2, 4)] }), /꼴찌는 나 님.*커피는 나 님이 사요/); assert.match(bet.verdict({ prize: 'snack', list: [p('가', 6, 0), p('나', 2, 4)] }), /편의점 간식은/)
+})
+test('벌칙 가게: 먼저 말한 AI가 많은 순서, 혼자 말한 가게는 뺀다', () => {
+  const r = (...names) => ({ status: 'ok', response_text: names.join('\n'), entities: names.map((name, i) => ({ name, rank: i + 1 })) })
+  const c = countShops({ question: { slug: 's', text: 't' }, responses: [r('가카페', '나카페'), r('나카페', '가카페'), r('가카페', '다카페'), { status: 'error' }] })
+  assert.equal(c.asked, 3); assert.deepEqual(c.shops, [{ name: '가카페', first: 2, said: 3 }, { name: '나카페', first: 1, said: 2 }]); assert.equal(countShops({ responses: [] }), null)
 })

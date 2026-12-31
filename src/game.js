@@ -3,18 +3,11 @@ import { PLAIN, POST, VOICES } from './voice.js'
 import { hostRoom, joinRoom, trouble } from './net.js'
 import * as fx from './sound.js'
 import { paper } from './paper.js'
+import { $, el } from './dom.js'
+import { empty, expired, failed, receive, warnOld } from './states.js'
+import { attendance, board as ledgerBoard, ledger, shop } from './next.js'
+import { PRIZES, SAFE, losers, merge, read, tidy, verdict } from './bet.js'
 
-const $ = (s, el = document) => el.querySelector(s)
-const el = (tag, props = {}, ...kids) => {
-  const e = document.createElement(tag)
-  for (const [k, v] of Object.entries(props)) {
-    if (v == null || (v === false && !k.startsWith('aria-'))) continue
-    if (k === 'on') e.addEventListener('click', v)
-    else if (k in e && k !== 'list') e[k] = v
-    else e.setAttribute(k, v)
-  }
-  e.append(...kids.flat().filter(k => k != null && k !== false)); return e
-}
 const B = document.body.dataset, board = $('#board'), lineup = $('#lineup')
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches
 const store = {
@@ -27,21 +20,12 @@ const kst = (days = 0) => new Date(Date.now() + 9 * 36e5 + days * 864e5).toISOSt
 const shut = n => /(핑|탭|전)$/.test(n), i_ga = n => n + (shut(n) ? '이' : '가'), was_ = n => n + (shut(n) ? '이었어요' : '였어요')
 const day = s => { const [, m, d] = s.split('-').map(Number); return `${m}월 ${d}일` }
 const genrank = slug => `https://www.genrank.com/ko-kr/q/${encodeURIComponent(slug)}`
-const cite = slug => el('p', { className: 'cite' }, '출처: ', el('a', { href: genrank(slug) }, 'GenRank.com에서 이 질문의 AI 답변 보기'), `, ${day(D.week)} 시작 주`)
+const cite = slug => el('p', { className: 'cite' }, '출처: ', el('a', { href: genrank(slug) }, `GenRank.com/ko-kr/q/${slug}`), `, ${day(D.week)} 시작 주`)
 
-// ── 문제 받기 ──
+// ── 문제 받기 ── (느림, 실패, 빈 결과 안내는 states.js)
 let D, pending
-function load(url = B.rooms) {
-  if (D?.url === url) return Promise.resolve(D)
-  if (pending) return pending
-  const slow = setTimeout(() => status('문제를 가져오고 있어요.'), 700), stop = new AbortController(), limit = setTimeout(() => stop.abort(), 15000)
-  return pending = fetch(url, { signal: stop.signal })
-    .then(r => { if (!r.ok) throw Object.assign(new Error('http'), { status: r.status }); return r.json() })
-    .then(d => { status(''); return D = { ...d, url } })
-    .finally(() => { clearTimeout(slow); clearTimeout(limit); pending = null })
-}
-const status = (t, retry) => { const s = $('#status'); if (!s) return; s.textContent = t; if (retry) s.append(' ', el('button', { type: 'button', on: retry }, '다시 가져오기')) }
-const enter = start => load().then(start, () => status('문제를 가져오지 못했어요.', () => enter(start)))
+const load = (url = B.rooms) => D?.url === url ? Promise.resolve(D) : pending ??= receive(url).then(d => D = { ...d, url }).finally(() => { pending = null })
+const enter = start => load().then(start, e => failed(e, () => enter(start)))
 
 // ── 줄 세우기 ──
 const NS = 'http://www.w3.org/2000/svg', LOOK = (B.cast ?? '').split(',').map(Number)
@@ -76,7 +60,8 @@ if (!calm && lineup) setInterval(() => {
   const all = [...lineup.querySelectorAll('li:not(.out):not(.leaving) svg > use:first-child')].filter(u => /^#c\d$/.test(u.getAttribute('href'))), u = all[Math.floor(performance.now() / 900) * 5 % all.length]
   if (u) { const was = u.getAttribute('href'); u.setAttribute('href', was + 'b'); setTimeout(() => u.setAttribute('href', was), 140) }
 }, 900)
-const show = (...kids) => { board.replaceChildren(...kids.flat().filter(Boolean)); const h = $('h1,h2', board); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); h.style.outline = 'none' } }
+// inside: 이름표와 내기 안내는 첫 답을 낸 뒤에 접는다. 고르는 도중에 접으면 단추가 밀려 올라간다.
+const show = (...kids) => { document.body.classList.add('inside'); board.replaceChildren(...kids.flat().filter(Boolean)); const h = $('h1,h2', board); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); h.style.outline = 'none' } }
 const top = () => { const y = $('.wall').getBoundingClientRect().top + scrollY - 8; if (scrollY > y || scrollY < y - 260) scrollTo({ top: Math.max(0, y), behavior: calm ? 'auto' : 'smooth' }) }
 
 // ── 방 만들기 ──
@@ -90,7 +75,7 @@ function lay(list, n) {
 function room({ n = 6, cat = '', daily = false, first = null, opening = false }) {
   if (!opening) document.body.classList.add('playing')   // 노는 동안에는 아래 순위와 문제 목록을 접어 둔다
   const r = daily ? rng(`${D.week} ${kst()}`) : Math.random, ai = D.models.map((name, i) => ({ name, i, week: null }))
-  let pool = D.puzzles.filter(p => !cat || p.cat === cat || p.leaf === cat)
+  let pool = D.puzzles.filter(p => p.slug !== B.sample && (!cat || p.cat === cat || p.leaf === cat))   // 첫 화면에서 답을 보여 준 문제는 뺀다
   let bots = shuffle(ai, r).slice(0, n), { rounds, leave } = plan(n)
   if (n > 6) pool = pool.filter(p => p.past)
   // 이미 푼 문제는 뒤로 미룬다. 오늘의 방은 모두에게 같은 문제가 나와야 하므로 그대로 섞는다.
@@ -102,10 +87,9 @@ function room({ n = 6, cat = '', daily = false, first = null, opening = false })
     const all = [...ai, ...(puzzles[0]?.past ?? []).flatMap((w, k) => D.models.map((name, i) => ({ name: `${name}, ${k + 1}주 전`, i, week: k })))]
     bots = shuffle(all.filter(b => puzzles.every(p => reply(p, b))), r).slice(0, n)
   }
-  if (!puzzles.length) return show(el('h2', {}, D.puzzles.length ? '이 조건에 맞는 문제가 이번 주에는 없어요' : '이번 주 문제가 아직 없어요'), el('p', { className: 'sub' }, D.puzzles.length ? '주제를 전부로 바꾸거나 AI 수를 줄이면 할 수 있어요.' : '새 문제는 매주 월요일 오전에 올라와요.'),
-    D.puzzles.length > 0 && el('div', { className: 'acts' }, el('button', { type: 'button', className: 'go', on: () => room({}) }, '전체 문제로 하기')))
+  if (!puzzles.length) return show(...empty(D.puzzles.length > 0, () => room({})))
   const players = shuffle([{ me: true, name: '나' }, ...bots], r).map((p, id) => ({ ...p, id, no: id + 1 }))
-  G = { n, cat, daily, r, players, puzzles, rounds: Math.min(rounds, puzzles.length), leave, at: -1, mine: [], fooled: [], posts: [] }
+  G = { n, cat, daily, r, players, puzzles, rounds: Math.min(rounds, puzzles.length), leave, at: -1, mine: [], fooled: [], posts: [], got: 0 }
   G.me = players.find(p => p.me); next(opening)
 }
 const reply = (p, b) => b.week == null ? p.a[b.i] : p.past[b.week].a[b.i]
@@ -150,8 +134,8 @@ function pickWords(seconds, opening, ok = answered) {
   words.append(...keys)
   const done = () => { if (pick.length < 3) say.textContent = `${3 - pick.length}개 더 골라 주세요.`; else { clearInterval(timer); ok(pick) } }
   draw(); if (!opening) start()
-  const streak = store.get().streak, kids = [meta(), opening && streak?.n > 0 && streak.date === kst(-1) && el('p', { className: 'sub' }, `${streak.n}일 연속으로 살아남는 중이에요. ${weekly()}`), welcome(), el('h2', {}, G.q.text), el('p', { className: 'sub' }, 'AI 여섯은 이미 답했어요. 먼저 말했을 이름 3개를 순서대로 누르세요. 남들과 너무 다르면 들켜요.'), words, time,
-    say, el('div', { className: 'acts' }, el('button', { type: 'button', className: 'go', on: done }, '이 답으로 숨기'))]
+  const kids = [meta(), welcome(), el('h2', {}, G.q.text), el('p', { className: 'sub' }, 'AI 여섯은 이미 답했어요. 먼저 말했을 이름 3개를 순서대로 누르세요. 남들과 너무 다르면 들켜요.'), words, time,
+    say, el('div', { className: 'acts dock' }, el('button', { type: 'button', className: 'go', on: done }, '이 답으로 숨기'))]
   if (opening) board.replaceChildren(...kids.filter(Boolean)); else show(...kids)
 }
 
@@ -348,7 +332,7 @@ const ballot = (m, target, seconds) => new Promise(ok => {
     seats.forEach((b, i) => b.setAttribute('aria-pressed', list[i] === pick))
     go.textContent = `${pick.no}번에게 투표하기`
   }
-  fill(); m.choose(el('div', { className: 'ask' }, el('h3', {}, '누구에게 투표할까요?'), el('p', { className: 'sub' }, `지금 당신을 의심하는 AI는 ${h.get(G.me) ?? 0}명이에요. 표를 가장 많이 받은 쪽이 쫓겨나고, 동점이면 남들과 더 다르게 답한 쪽이 나가요.`), seconds && countdown(seconds, done), row, who, el('div', { className: 'acts' }, go)))
+  fill(); m.choose(el('div', { className: 'ask' }, el('h3', {}, '누구에게 투표할까요?'), el('p', { className: 'sub' }, `지금 당신을 의심하는 AI는 ${h.get(G.me) ?? 0}명이에요. 표를 가장 많이 받은 쪽이 쫓겨나고, 동점이면 남들과 더 다르게 답한 쪽이 나가요.`), seconds && countdown(seconds, done), row, who, el('div', { className: 'acts dock' }, go)))
 })
 
 // 표를 세고 한 장씩 연다. 누가 누구를 찍었는지 결과에도 남긴다.
@@ -383,8 +367,8 @@ async function judge({ target, secret, w, kind }, vote) {
   const votes = [...G.votes, { from: G.me, to: vote }]
   const won = votes.filter(v => target && v.to === target && v.first && v.first !== target).length, lost = votes.filter(v => v.to === G.me && v.first !== G.me).length, kept = votes.filter(v => target && v.to === target && v.first === target).length
   const self = target && !secret && w != null && double(G.me, target, w, G.ans, kind ?? sort(target, w))
-  const { before, out, h2, sub, tail, tied } = await unseal(votes)
-  G.mine.push({ slug: G.q.slug, pick: G.ans[G.me.id] })
+  const { before, count, out, h2, sub, tail, tied } = await unseal(votes)
+  G.mine.push({ slug: G.q.slug, pick: G.ans[G.me.id] }); G.got += count.get(G.me) ?? 0
   const caught = out.includes(G.me), first = out.find(bot) ?? out[0], last = G.at + 1 >= G.rounds
   const tale = el('ul', { className: 'tale' },
     el('li', {}, !target ? '당신은 아무도 따지지 않았어요.' : won ? `당신이 ${secret ? `쓴 익명 글에` : `${target.no}번을 따지자`} AI ${won}명이 넘어왔어요.` : kept ? `당신이 ${secret ? '익명 글을 쓰기' : `${target.no}번을 따지기`} 전부터 AI ${kept}명이 ${target.no}번을 의심하고 있었어요.` : `당신이 ${secret ? '익명 글을 썼지만' : `${target.no}번을 따졌지만`} 넘어온 AI는 없었어요.`),
@@ -414,22 +398,28 @@ function certificate(caught, coffee) {
 }
 function end(caught) {
   setTimeout(caught ? fx.lose : fx.win, 1500)
-  document.body.classList.remove('playing')
+  document.body.classList.remove('playing', 'inside'); if ($('#bet')) $('#bet').hidden = true   // 불려 온 내기는 아래 장부로 이어진다
   const got = caught ? `${G.at + 1}라운드에서 들켰어요.` : 'AI들 사이에서 끝까지 살아남았어요.'
   const w = store.get().week, now = w?.id === D.week ? w : { id: D.week, n: 0, win: 0 }; store.set({ week: { id: D.week, n: now.n + 1, win: now.win + !caught } })
-  let streak = 0
-  if (G.daily) { const s = store.get().streak; streak = caught ? 0 : s?.date === kst(-1) ? s.n + 1 : 1; store.set({ daily: { date: kst(), text: got }, streak: { n: streak, date: kst() } }) }
-  const names = [...new Set(G.fooled)], blame = names.length ? ` 저 대신 쫓겨난 AI: ${names.join(', ')}.` : ''
-  const say = el('p', { className: 'say', 'aria-live': 'polite' })
-  const site = new URL(B.home, location.href).href
+  const say = el('p', { className: 'say', 'aria-live': 'polite' }), names = [...new Set(G.fooled)], home = new URL(B.home, location.href).href
   const link = new URL(B.base + 'friend.html', location.href); link.search = '?r=' + [D.week, ...G.mine.slice(0, 3).map(m => `${m.slug}.${m.pick.join('')}`)].join('~')
-  return el('div', {}, certificate(caught), G.daily && el('p', { className: 'lead' }, streak ? `${streak}일 연속 생존이에요. 내일 새 방에서 이어 가세요.` : '연속 기록이 끊겼어요. 밤 12시에 새 방이 열려요.'), el('p', { className: 'lead' }, weekly()), names.length > 0 && el('p', { className: 'lead' }, `당신 대신 사람으로 몰린 AI: ${names.join(', ')}`),
-    el('div', { className: 'dare' }, el('h3', {}, '이제 친구가 당신을 찾을 차례예요'), el('p', { className: 'sub' }, `방금 고른 답 ${Math.min(3, G.mine.length)}개가 진짜 AI들 답 사이에 섞여서 가요. 친구는 몇 번이 당신인지 찾아야 해요.`),
-      el('button', { type: 'button', className: 'go', on: () => B.preview ? friend(G.mine.slice(0, 3)) : send(`내가 진짜 AI 여섯 사이에 숨었어. 몇 번이 나게?`, link.href, say) }, '친구에게 나 찾아보라고 하기')),
-    el('div', { className: 'acts' },
-      el('button', { type: 'button', on: () => room({ n: G.n, cat: G.cat }) }, '새 방에서 다시'),
-      el('button', { type: 'button', on: () => send(`온리미${G.daily ? ` ${day(kst())} 방` : ''}: ${got}${streak > 1 ? ` ${streak}일 연속 생존.` : ''} ${weekly()}${blame}`, site, say) }, '결과 보내기')), say)
+  const dare = el('button', { type: 'button', className: G.daily ? '' : 'go', on: () => B.preview ? friend(G.mine.slice(0, 3)) : send(`내가 진짜 AI 여섯 사이에 숨었어. 몇 번이 나게?`, link.href, say) }, '친구에게 나 찾아보라고 하기')
+  if (G.daily) {
+    const { streak: s, days } = store.get(), mine = { round: caught ? G.at + 1 : SAFE, votes: G.got }
+    store.set({ daily: { date: kst(), text: got, ...mine }, streak: { n: caught ? 0 : s?.date === kst(-1) ? s.n + 1 : 1, date: kst() }, days: Object.fromEntries([...Object.entries(days ?? {}), [kst(), !caught]].slice(-14)) }); clockIn()
+  }
+  return el('div', {}, certificate(caught), G.daily && after(),
+    el('p', { className: 'lead' }, names.length > 0 && `당신 대신 사람으로 몰린 AI: ${names.join(', ')}. `, weekly()),
+    el('div', { className: 'acts' }, dare, el('button', { type: 'button', on: () => room({ n: G.n, cat: G.cat }) }, '새 방에서 다시'),
+      !G.daily && el('button', { type: 'button', on: () => send(`온리미: ${got} ${weekly()}`, home, say) }, '결과 보내기')), say)
 }
+// 오늘의 방을 끝낸 뒤: 내기 장부를 넘기고, 벌칙을 살 곳을 고른다 (next.js)
+function after() {
+  const { daily } = store.get(), box = el('div', { className: 'after' }), where = el('div'), home = new URL(B.home, location.href).href
+  const redraw = bet => { const last = losers(bet.list), role = !last?.length || !bet.list.some(p => p.name === bet.me) ? 'open' : last.some(p => p.name === bet.me) ? 'lost' : 'won'; where.replaceChildren(shop({ prizes: D.prizes, prize: bet.prize, role, week: day(D.week), source: genrank, send, home })) }
+  box.append(ledger({ store, today: kst(), mine: { round: daily.round, votes: daily.votes }, send, home, redraw }), where); return box
+}
+const clockIn = () => { const { days, streak } = store.get(); $('#days')?.replaceChildren(...attendance({ days, kst, streak: streak && streak.date >= kst(-1) ? streak.n : 0 })) }
 async function send(text, url, say) {
   if (navigator.share && !B.preview) try { return await navigator.share({ text, url }) } catch (e) { if (e.name === 'AbortError') return }
   try { await navigator.clipboard.writeText(B.preview ? text : `${text}\n${url}`); say.textContent = B.preview ? '문장을 복사했어요. 배포한 뒤에는 주소도 함께 보내져요.' : '문장과 주소를 복사했어요. 친구에게 붙여 넣으세요.' }
@@ -439,7 +429,7 @@ async function send(text, url, say) {
 // ── 친구 찾기: 사람이 AI 여섯 사이에 숨은 친구를 찾는다 ──
 function friend(mine) {
   const set = mine.map(m => ({ p: D.puzzles.find(p => p.slug === m.slug), pick: m.pick })).filter(x => x.p && x.pick.length === 3 && new Set(x.pick).size === 3 && x.pick.every(w => w >= 0 && w < 5))
-  if (!set.length) return show(el('h2', {}, '문제가 너무 오래됐어요'), el('p', { className: 'sub' }, '친구가 숨은 문제는 4주 동안만 열려요. 직접 숨어서 새로 보내 보세요.'), el('div', { className: 'acts' }, el('a', { className: 'btn go', href: B.home }, '나도 숨어 보기')))
+  if (!set.length) return show(...expired(B.home))
   const r = rng(JSON.stringify(mine)), players = shuffle([{ me: true }, ...D.models.map((name, i) => ({ name, i }))], r).map((p, id) => ({ ...p, id, no: id + 1 }))
   const hidden = players.map(p => ({ ...p, me: false, friend: p.me, mask: true })); G = { players: hidden }; stand(hidden)
   const say = el('p', { className: 'say', 'aria-live': 'polite' })
@@ -541,7 +531,7 @@ async function duo(net, names, seed, game) {
     h2.textContent = p.me ? '당신이 먼저 들켰어요' : p.human ? `${mateNo} 님이 먼저 들켰어요` : last ? '둘 다 끝까지 속였어요' : `${p.no}번 ${i_ga(p.name)} 쫓겨났어요`
     sub.textContent = tied + (p.me ? `${slip(p)} ${mateNo} 님 혼자 살아남았어요. 커피는 당신이 사세요.` : p.human ? `${slip(p)} 당신이 이겼어요. 커피 얻어 마실 차례예요.` : last ? 'AI들은 끝내 몰랐어요. 공동 승리예요.' : '둘 다 살아남았어요.')
     if (over && !(last && !p.human)) setTimeout(p.me ? fx.lose : fx.win, 1500)
-    tail.append(...[(stab || mineStab) && el('p', { className: 'stab' }, stab && mineStab ? '둘이 서로에게 투표했어요!' : stab ? `${mateNo} 님이 당신에게 투표했어요!` : `당신이 ${mateNo} 님에게 투표했어요!`), !over && go, over && el('div', { className: 'bbs' }, el('h4', {}, '익명 글, 글쓴이 공개'), el('ul', {}, G.posts.map(p => el('li', { className: p.by.human && p.target.human ? 'hot' : '' }, el('p', {}, p.text), el('small', {}, `${p.round}라운드, 글쓴이 `, el('b', {}, p.by.me ? '나' : p.by.name)))))), over && certificate(!!p.me, p.human), !p.human && farewell(p, before),
+    tail.append(...[(stab || mineStab) && el('p', { className: 'stab' }, stab && mineStab ? '둘이 서로에게 투표했어요!' : stab ? `${mateNo} 님이 당신에게 투표했어요!` : `당신이 ${mateNo} 님에게 투표했어요!`), !over && go, over && el('div', { className: 'bbs' }, el('h4', {}, '익명 글, 글쓴이 공개'), el('ul', {}, G.posts.map(p => el('li', { className: p.by.human && p.target.human ? 'hot' : '' }, el('p', {}, p.text), el('small', {}, `${p.round}라운드, 글쓴이 `, el('b', {}, p.by.me ? '나' : p.by.name)))))), over && certificate(!!p.me, p.human), over && p.human && shop({ prizes: D.prizes, role: p.me ? 'lost' : 'won', week: day(D.week), source: genrank, send, home: new URL(B.home, location.href).href }), !p.human && farewell(p, before),
       el('h3', { style: 'margin-top:28px' }, '이번 라운드의 답'), answers(chip, before), cite(G.q.slug)].filter(Boolean)); h2.focus({ preventScroll: true })
     if (over) { G.result = p.me ? 'lose' : p.human ? 'win' : 'both'; return }
     await Promise.race([net.wait(key('next')).then(() => new Promise(ok => { onward.textContent = `${mateNo} 님이 다음 라운드로 넘겼어요`; setTimeout(ok, 2500) })), new Promise(ok => onward.addEventListener('click', () => { net.send(key('next'), 1); ok() }))])   // 먼저 누른 쪽을 따라간다
@@ -578,8 +568,19 @@ const horn = $('#sound')
 if (horn) {
   const put = () => { horn.classList.toggle('on', fx.sound.on); horn.textContent = fx.sound.on ? '소리 끄기' : '소리 켜기' }
   horn.hidden = false; horn.addEventListener('click', () => { fx.sound.set(!fx.sound.on); store.set({ sound: fx.sound.on }); put(); fx.post() })
-  if (store.get().sound) addEventListener('pointerdown', () => { fx.sound.set(true); put() }, { once: true })   // 브라우저는 누르기 전에 소리를 내지 못하게 한다
+  if (store.get().sound === false) fx.sound.set(false)                    // 끈 사람은 다음에도 꺼진 채로
+  const taps = ['pointerup', 'click', 'keydown'], first = () => { if (fx.wake()) taps.forEach(t => removeEventListener(t, first, true)) }; taps.forEach(t => addEventListener(t, first, true))
   put()
+}
+
+// ── 이름표 ── 첫 화면에서 정한 이름이 사원증, 내기 장부, 친구 방에 그대로 쓰인다. 안 고쳐도 바로 시작할 수 있게 하나 지어 둔다.
+const NAMES = ['김사람', '박인간', '이휴먼', '최상자', '한사람', '오인간', '강휴먼', '윤상자'], badge = $('#who')
+if (!store.get().nick) store.set({ nick: NAMES[Math.floor(Math.random() * NAMES.length)] })
+if (badge) {
+  badge.value = store.get().nick
+  badge.addEventListener('input', () => { const v = tidy(badge.value); if (v) { store.set({ nick: v }); dispatchEvent(new Event('nick')) } })
+  badge.addEventListener('change', () => { badge.value = store.get().nick }); badge.addEventListener('focus', () => badge.select())
+  badge.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) badge.blur() })
 }
 
 // ── 시작 ──
@@ -587,7 +588,7 @@ const q = new URLSearchParams(location.search)
 if (B.page === 'friend') {
   const [week, ...rest] = (q.get('r') ?? '').split('~'), mine = rest.map(s => { const i = s.lastIndexOf('.'); return { slug: s.slice(0, i), pick: [...s.slice(i + 1)].map(Number) } })
   if (/^\d{4}-\d\d-\d\d$/.test(week)) {
-    const go = () => load(`${B.base}weeks/${week}.json`).then(() => friend(mine), e => e.status === 404 ? load().then(() => friend([])) : status('문제를 가져오지 못했어요.', go)); go()
+    const go = () => load(`${B.base}weeks/${week}.json`).then(() => friend(mine), e => e.status === 404 ? load().then(() => friend([])) : failed(e, go)); go()
   }
 } else if (board && lineup) {
   $('#free')?.addEventListener('click', () => enter(() => room({ n: +$('#n').value, cat: $('#cat').value })))
@@ -596,11 +597,17 @@ if (B.page === 'friend') {
   $('#duo')?.addEventListener('click', () => lobby())
   if (/^\d{5}$/.test(q.get('room') ?? '')) lobby(q.get('room'))
   else if ('auto' in board.dataset) {
-    const { daily: was, streak } = store.get()
-    if (was?.date === kst()) board.replaceChildren(el('h2', {}, '오늘의 방은 끝냈어요'), el('p', { className: 'sub' }, `${was.text}${streak?.n > 0 ? ` ${streak.n}일 연속 생존 중이에요.` : ''} 밤 12시에 새 방이 열려요.`), el('p', { className: 'sub', id: 'mine' }), el('div', { className: 'acts' }, el('button', { type: 'button', className: 'go', on: () => enter(() => room({})) }, '아무 방이나 들어가기')), el('p', { className: 'say', id: 'status', 'aria-live': 'polite' }))
-    else enter(() => room({ daily: true, opening: true }))
-    if (was?.date === kst()) enter(() => { const m = $('#mine'); if (m) m.textContent = weekly() })
+    // 단톡방에서 넘어온 내기 주소면 장부부터 합친다
+    const came = read(q.get('bet')), today = kst(), was = store.get().daily; if (came?.date === today) store.set({ bet: merge(store.get().bet, came) })
+    const bet = store.get().bet, note = $('#bet'), others = bet?.date === today ? bet.list : []
+    clockIn(); setInterval(clockIn, 60000)
+    if (came && came.date !== today) { note.hidden = false; note.append(el('h3', {}, `${day(came.date)} ${PRIZES[came.prize]} 내기는 끝났어요`), ledgerBoard(came), el('p', { className: 'sub' }, `${verdict(came).replace('지금 ', '').replace('이대로면 ', '')} 아래에서 오늘 내기를 새로 시작하세요.`)) }
+    else if (others.length && was?.date !== today) { note.hidden = false; note.append(el('h3', {}, `${PRIZES[bet.prize]} 내기에 불려 왔어요`), ledgerBoard(bet), el('p', { className: 'sub' }, '같은 문제예요. 먼저 들키는 사람이 사요.')) }
+    if (was?.date === today) {
+      const { streak } = store.get(), mine = el('p', { className: 'sub' })
+      board.replaceChildren(el('h2', {}, '오늘의 방은 끝냈어요'), el('p', { className: 'sub' }, `${was.text}${streak?.n > 0 ? ` ${streak.n}일 연속 생존 중이에요.` : ''} 밤 12시에 새 방이 열려요.`), mine, el('p', { className: 'say', id: 'status', 'aria-live': 'polite' }))
+      enter(() => { mine.textContent = weekly(); board.append(...[was.round && after(), el('div', { className: 'acts' }, el('button', { type: 'button', className: was.round ? '' : 'go', on: () => room({}) }, '아무 방이나 들어가기'))].filter(Boolean)) })
+    } else enter(() => room({ daily: true, opening: true }))
   }
 }
-const late = $('#late')
-if (late && Date.now() - new Date(late.dataset.week + 'T00:00:00+09:00') > 15 * 864e5) late.hidden = false
+warnOld()

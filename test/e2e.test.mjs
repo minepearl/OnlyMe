@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, readdir } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -47,7 +47,10 @@ test('받기 → 문제 → 사이트, 심사 기준 가운데 기계로 볼 수
   assert.equal(R.week, WEEKS[0]); assert.ok(R.complete); assert.ok(R.puzzles.length > 20, f.out); assert.deepEqual(R.models, MODELS.map(m => m[1])); assert.equal(R.puzzles[0].past.length, 3)
   assert.ok(!api.st.seen.some(p => p.includes('health'))); assert.ok(!R.puzzles.some(p => p.slug.startsWith('x-')))
   const used = api.st.used; await run(['scripts/fetch.mjs'], env); assert.equal(api.st.used, used + 1, '같은 주는 /runs만 확인')
+  // 벌칙 가게가 없던 데이터에는 그것만 채운다
+  assert.deepEqual(Object.keys(R.prizes), ['coffee', 'chicken', 'snack']); const { prizes, ...bare } = R; await writeFile(env.DATA_DIR + '/rooms.json', JSON.stringify(bare)); await run(['scripts/fetch.mjs'], env); assert.deepEqual(JSON.parse(await readFile(env.DATA_DIR + '/rooms.json', 'utf8')), { ...bare, prizes })
   const b = await run(['scripts/build.mjs'], env); assert.equal(b.code, 0, b.out)
+  const home = await readFile(env.OUT_DIR + '/index.html', 'utf8'); assert.match(home, /AI 6명 중 \d명이/); assert.match(home, /map\.naver\.com\/p\/search\//); assert.match(home, /cafes-transactional-general/)
   const files = (await readdir(env.OUT_DIR, { recursive: true })).filter(x => x.endsWith('.html')).map(x => x.replaceAll('\\', '/')), titles = new Set()
   for (const file of files) {
     const html = await readFile(path.join(env.OUT_DIR, file), 'utf8'), hidden = ['404.html', 'friend.html'].includes(file)

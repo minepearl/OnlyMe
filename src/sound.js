@@ -1,9 +1,13 @@
 // 효과음. 소리 파일 없이 브라우저가 그 자리에서 만든다. 켜고 끄는 단추는 모든 쪽 위에 있다.
-let ctx, on = false
+let ctx, on = true   // 처음부터 켜 둔다. 다만 브라우저는 화면을 한 번 누르기 전에는 소리를 내지 못하게 한다 (wake)
 const NOTE = [523, 659, 392, 330, 740, 440]   // AI마다 말소리의 높이가 다르다
 export const sound = {
   get on() { return on },
-  set(v) { on = v; if (v) { ctx ??= new (window.AudioContext ?? window.webkitAudioContext)(); ctx.resume?.() } }
+  set(v) { on = v; if (v) wake() }
+}
+export function wake() {
+  const Audio = window.AudioContext ?? window.webkitAudioContext; if (!on || !Audio) return !on
+  ctx ??= new Audio(); if (ctx.state !== 'running') ctx.resume?.(); return ctx.state === 'running'
 }
 function tone(f, at, len, { type = 'square', vol = .05, to = f } = {}) {
   if (!on || !ctx || ctx.state === 'closed') return
