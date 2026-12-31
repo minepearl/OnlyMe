@@ -20,6 +20,10 @@ test('떠넘기기: 근거가 맞으면 넘어오고, 같은 답을 공격하면
   const miss = accuse(v, me, P[2], 2, { ...ans, 0: [2, 0, 1], 1: [0, 1, 4], 2: [3, 0, 1], 3: [2, 4, 1] }, () => 0); assert.equal(miss[0].mood, 'strong'); assert.equal(miss[1].mood, 'against')
   const bad = accuse(v, me, P[0], 0, ans, () => 0); assert.equal(bad[1].mood, 'against'); assert.equal(bad[1].score.get(me), v[1].score.get(me) + 3)
 })
+test('맞는 설명을 대면 의심하던 AI의 절반은 반드시 돌아선다', () => {
+  const Q = [0, 1, 2, 3, 4, 5, 6].map(id => ({ id, me: id === 6 })), ans = { 0: [0, 1, 2], 1: [0, 1, 2], 2: [0, 1, 2], 3: [0, 1, 2], 4: [0, 2, 1], 5: [0, 1, 3], 6: [4, 3, 2] }, v = suspect(Q, ans, () => 0), n = x => x.filter(y => y.to === Q[6]).length
+  assert.equal(n(v), 6); assert.ok(n(excuse(v, Q[6], 'right', null, () => 0)) <= 3); assert.equal(n(excuse(v, Q[6], 'wrong', null, () => 0)), 6)
+})
 test('같은 씨앗은 같은 판, 방 크기별 라운드', () => {
   assert.deepEqual(shuffle([1, 2, 3, 4, 5, 6], rng('a')), shuffle([1, 2, 3, 4, 5, 6], rng('a')))
   assert.notDeepEqual(Array.from({ length: 5 }, (_, i) => shuffle([1, 2, 3, 4, 5, 6], rng('d' + i)).join()), Array(5).fill('1,2,3,4,5,6'))
@@ -88,7 +92,7 @@ test('친구 방: 같은 씨앗이면 두 화면의 판이 똑같이 흘러간�
 test('캐릭터 여섯은 모두 같은 가짓수의 대사를 갖고, 배포할 그림이 있다', () => {
   assert.equal(VOICES.length, CAST.length); const kinds = o => Object.entries(o).map(([k, v]) => k + typeof v).sort()
   for (const v of VOICES) { assert.deepEqual(kinds(v), kinds(PLAIN)); for (const f of Object.values(v)) if (typeof f === 'function') assert.doesNotMatch(f(3, '이름', 2), /undefined|NaN|\[object/) }
-  for (const [i, c] of CAST.entries()) { assert.equal(lookOf(c.name), i); for (const m of ['', 'm', 'h']) assert.ok(castDefs.includes(`id="c${i}${m}"`)) }
+  for (const [i, c] of CAST.entries()) { assert.equal(lookOf(c.name), i); for (const m of ['', 'm', 'h', 'b']) assert.ok(castDefs.includes(`id="c${i}${m}"`)) }
   assert.equal(lookOf('처음 보는 AI'), -1); assert.deepEqual(models.map(label).map(lookOf).sort(), [0, 1, 2, 3, 4, 5])
 })
 test('말버릇: 링크 주소는 말로 세지 않고, 가장이라는 말은 정말 그럴 때만 쓴다', () => {

@@ -65,7 +65,13 @@ export function sway(votes, deltas, r = Math.random) {
 }
 // 추궁받았을 때의 대답. right: 그 이름에 맞는 설명, wrong: 다른 이름의 설명, pass: 같은 이름을 말한 참가자에게 넘기기
 export const EXCUSE = { right: -3, plain: -1, pass: 0, honest: 1, wrong: 2, silent: 2 }
-export const excuse = (votes, me, kind, other, r) => sway(votes, [[me, EXCUSE[kind]], ...(other ? [[other, 2]] : [])], r)
+// 맞는 설명을 댔으면 의심하던 AI의 절반은 반드시 돌아선다. 의심이 옅은 쪽부터 돌린다.
+export function excuse(votes, me, kind, other, r = Math.random) {
+  const after = sway(votes, [[me, EXCUSE[kind]], ...(other ? [[other, 2]] : [])], r); if (kind !== 'right') return after
+  const next = v => Math.max(...[...v.score].filter(([p]) => p !== me).map(([, s]) => s)), foes = after.filter(v => v.to === me).sort((a, b) => a.score.get(me) - next(a) - b.score.get(me) + next(b))
+  const turn = new Set(foes.slice(0, Math.max(0, foes.length - Math.floor(votes.filter(v => v.to === me).length / 2))))
+  return after.map(v => { if (!turn.has(v)) return v; const score = new Map(v.score).set(me, next(v) - .1); return { ...v, score, to: most(score, r) } })
+}
 // 그 이름을 두고 target 말고 몇 명이 말했고(said), 몇 명이 뺐고(not), 몇 명이 다른 등수에 뒀나(apart)
 export function crowd(target, word, answers) {
   const at = place(answers[target.id], word), others = Object.entries(answers).filter(([id]) => +id !== target.id).map(([, a]) => place(a, word)), said = others.filter(p => p < 4).length
