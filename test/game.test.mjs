@@ -1,5 +1,6 @@
 import test from 'node:test'
 import * as bet from '../src/bet.js'
+import { climb, light, lunchAlarm, rank, today } from '../src/today.js'
 import { countShops } from '../lib/prize.mjs'
 import assert from 'node:assert/strict'
 import { accuse, double, crowd, stance, distance, excuse, mask, oddest, plan, rng, shuffle, strange, suspect, tally } from '../src/engine.js'
@@ -154,3 +155,18 @@ test('벌칙 가게: 먼저 말한 AI가 많은 순서, 혼자 말한 가게는 
   const c = countShops({ question: { slug: 's', text: 't' }, responses: [r('가카페', '나카페'), r('나카페', '가카페'), r('가카페', '다카페'), { status: 'error' }] })
   assert.equal(c.asked, 3); assert.deepEqual(c.shops, [{ name: '가카페', first: 2, said: 3 }, { name: '나카페', first: 1, said: 2 }]); assert.equal(countShops({ responses: [] }), null)
 })
+
+test('오늘의 방: 날짜가 같으면 같은 문제, 다르면 다른 문제', () => {
+  const D = { week: '2026-12-27', models: ['a', 'b', 'c', 'd', 'e', 'f'], puzzles: Array.from({ length: 40 }, (_, i) => ({ slug: 's' + i, cat: i % 4 ? 'animals' : 'software', text: '질문' + i, words: ['가', '나', '다', '라', '마'], past: i % 2 ? [{ a: [] }] : undefined })) }
+  const slugs = (d, x) => today(D, d, x).puzzles.map(p => p.slug), one = slugs('2027-01-05')
+  assert.deepEqual(slugs('2027-01-05'), one); assert.notDeepEqual(slugs('2027-01-06'), one); assert.equal(new Set(one).size, 5)
+  assert.ok(!slugs('2027-01-05', one[0]).includes(one[0])); assert.ok(today(D, '2027-01-05').puzzles.every(p => p.cat === 'animals')); assert.ok(today(D, '2027-01-05').puzzles.slice(2).every(p => p.past))
+  const week = Array.from({ length: 5 }, (_, i) => slugs('2027-01-0' + (i + 1))).flat(); assert.equal(new Set(week).size, week.length, '며칠 동안 같은 문제가 다시 나오지 않는다')
+  assert.equal(light(D.puzzles.slice(0, 8)).length, 8, '쉬운 문제가 모자라면 모두 쓴다')
+})
+test('승진: 연속으로 버틴 날에 맞는 직급과 조사', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 7, 13, 14, 99].map(rank), ['수습', '정직원', '주임', '대리', '대리', '과장', '부장', '이사', '사장', '사장'])
+  assert.deepEqual(climb(3), [5, '과장']); assert.equal(climb(14), undefined)
+  assert.deepEqual(['주임', '대리', '과장', '이사', '서울'].map(bet.toward), ['주임으로', '대리로', '과장으로', '이사로', '서울로'])
+})
+test('점심 알림: 평일 12시 30분에 되풀이된다', () => { const s = lunchAlarm('https://x.test/', '2027-01-05'); assert.match(s, /DTSTART:20270105T123000\r\n/); assert.match(s, /BYDAY=MO,TU,WE,TH,FR/); assert.ok(s.split('\r\n').every(l => new TextEncoder().encode(l).length <= 75 || /^(DESCRIPTION|URL)/.test(l))) })

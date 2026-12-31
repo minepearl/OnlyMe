@@ -25,7 +25,8 @@ export function losers(list) {
   return last.length === line.length ? [] : last
 }
 export const told = p => p.round >= SAFE ? '끝까지 생존' : `${p.round}라운드에서 들킴`
-export const topic = w => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '은' : '는')
+const tail = w => (w.charCodeAt(w.length - 1) - 0xac00) % 28           // 받침 번호. 0이면 없음, 8이면 ㄹ
+export const topic = w => w + (tail(w) ? '은' : '는'), toward = w => w + (tail(w) && tail(w) !== 8 ? '으로' : '로')
 export function verdict({ list, prize }) {
   const last = losers(list); if (!last) return ''
   if (!last.length) return '모두 똑같아요. 한 명만 더 부르면 갈려요.'

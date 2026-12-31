@@ -1,25 +1,30 @@
 /* 휴대폰 화면. style.css 다음에 읽는다. 기준 폭은 390px이고 320px에서도 옆으로 넘치지 않는다.
    600px 이하
-     - 이름 다섯 개를 두 줄로 놓고 마지막 하나는 한 줄을 다 쓴다. 글자는 17px, 높이는 58px 이상
+     - 이름 다섯 개를 두 줄로 놓고 마지막 하나는 한 줄을 다 쓴다. 글자는 17px, 높이는 54px 이상
      - '이 답으로 숨기', '투표하기' 단추(.dock)는 엄지가 닿는 화면 맨 아래에 붙어 따라온다
+     - 친구 방에 서너 명이 들어와 아홉, 열 명이 되면 다섯 명씩 두 줄로 세운다
      - 캐릭터 일곱 명이 한 줄에 서도록 간격을 2px로 줄이고 벽의 여백을 8px로 줄인다
+     - 방 고르기는 AI 수와 주제를 한 줄에 나란히 놓고 단추가 한 줄을 다 쓴다
      - 답, 장부, 순위 막대는 이름 칸을 좁혀 숫자가 잘리지 않게 한다
    360px 이하
      - 문제 목록과 장부의 덧붙인 말을 다음 줄로 내린다 */
 @media(max-width:600px){
   .lead{font-size:17px;line-height:1.5}
-  .head{padding-block:8px 14px}
-  .lineup{padding-top:36px}
-  .badge{padding-top:10px}.badge input{flex:1 1 7em;width:auto}.badge span{flex:0 1 6.4em;font-size:14px}
-  .board{padding-block:12px 32px}
-  .words{margin-top:14px;gap:8px}
-  .words button{min-height:58px}
+  .top{min-height:50px}
+  .head{padding-block:4px 12px}.head .lead{margin-top:6px}
+  .lineup{padding-top:32px}.lineup.ten{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .badge{padding-top:8px}.badge input{flex:1 1 7em;width:auto}.badge span{flex:0 1 6.4em;font-size:14px}
+  .board{padding-block:10px 32px}
+  .words{margin-top:12px;gap:8px}
+  .words button{min-height:54px}
   .dock{position:sticky;bottom:0;z-index:5;margin:12px -18px 0;padding:10px 18px calc(10px + env(safe-area-inset-bottom));background:var(--paper);border-top:2px solid var(--ink)}
   .dock button{width:100%;min-height:54px;font-size:18px}
   .ask .dock{background:var(--pale)}
   .acts:not(.dock,.prizes,.chat)>.go{flex:1 1 100%}
   .band{padding:36px 0}
-  .prizes3{grid-template-columns:minmax(0,1fr)}
+  .pickers{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pickers>button{grid-column:1/-1;order:1}.pickers label{display:grid;gap:4px;font-size:15px}.pickers select{width:100%;max-width:none}
+  .times li{grid-template-columns:6.4em minmax(0,1fr)}
+  .prizes3,.help{grid-template-columns:minmax(0,1fr)}
   .proof th{width:5.6em}.proof td,.proof th{font-size:15px;padding-block:8px}
 }
 @media(max-width:600px){.cast{grid-template-columns:1fr 1fr;gap:22px 14px}.cast .role{font-size:18px}.cast p{font-size:15px}.bye .hd{width:84px;height:84px}}
