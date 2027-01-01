@@ -2,6 +2,7 @@
 //   느림      0.7초, 5초가 지나면 #status에 알린다
 //   실패      15초가 지남, 인터넷 끊김, 서버 오류마다 다른 문구와 '다시 가져오기' 단추
 //   빈 결과   고른 조건에 맞는 문제가 없음, 이번 주 문제가 아직 없음
+//   파일 실패  게임 파일을 못 받으면 이 파일도 없으므로, 첫 HTML에 있는 #slow, #broken 띠가 알린다 (scripts/build.mjs)
 //   지난 자료 새 주 데이터를 받지 못하면 화면 맨 위 #late 띠에 알린다
 import { $, el } from './dom.js'
 
@@ -30,11 +31,11 @@ export const failed = (error, again) => say(
 
 export const empty = (anyPuzzle, playAll) => anyPuzzle
   ? [el('h2', {}, '이 조건에 맞는 문제가 이번 주에는 없어요'), el('p', { className: 'sub' }, '주제를 전부로 바꾸거나 AI 수를 줄이면 할 수 있어요.'), el('div', { className: 'acts' }, el('button', { type: 'button', className: 'go', on: playAll }, '전체 문제로 하기'))]
-  : [el('h2', {}, '이번 주 문제가 아직 없어요'), el('p', { className: 'sub' }, '새 문제는 매주 월요일 오전에 올라와요.')]
+  : [el('h2', {}, '이번 주 문제가 아직 없어요'), el('p', { className: 'sub' }, '새 문제는 매주 월요일에 올라와요.')]
 
 export const expired = home => [el('h2', {}, '문제가 너무 오래됐어요'), el('p', { className: 'sub' }, '친구가 숨은 문제는 4주 동안만 열려요. 직접 숨어서 새로 보내 보세요.'), el('div', { className: 'acts' }, el('a', { className: 'btn go', href: home }, '나도 숨어 보기'))]
 
 // 측정 주가 15일 넘게 지났으면 지난 문제로 놀고 있다고 알린다.
 export function warnOld(bar = $('#late')) {
-  if (bar && Date.now() - new Date(bar.dataset.week + 'T00:00:00+09:00') > 15 * 864e5) bar.hidden = false
+  if (bar && Date.now() - new Date(bar.dataset.week + 'T00:00:00+09:00') > 15 * 864e5) { bar.hidden = false; document.body.prepend(bar) }
 }

@@ -1,38 +1,79 @@
-/* 휴대폰 화면. style.css 다음에 읽는다. 기준 폭은 390px이고 320px에서도 옆으로 넘치지 않는다.
-   600px 이하
-     - 이름 다섯 개를 두 줄로 놓고 마지막 하나는 한 줄을 다 쓴다. 글자는 17px, 높이는 54px 이상
-     - '이 답으로 숨기', '투표하기' 단추(.dock)는 엄지가 닿는 화면 맨 아래에 붙어 따라온다
-     - 친구 방에 서너 명이 들어와 아홉, 열 명이 되면 다섯 명씩 두 줄로 세운다
-     - 캐릭터 일곱 명이 한 줄에 서도록 간격을 2px로 줄이고 벽의 여백을 8px로 줄인다
-     - 방 고르기는 AI 수와 주제를 한 줄에 나란히 놓고 단추가 한 줄을 다 쓴다
-     - 답, 장부, 순위 막대는 이름 칸을 좁혀 숫자가 잘리지 않게 한다
-   360px 이하
-     - 문제 목록과 장부의 덧붙인 말을 다음 줄로 내린다 */
-@media(max-width:600px){
-  .lead{font-size:17px;line-height:1.5}
-  .top{min-height:50px}
-  .head{padding-block:4px 12px}.head .lead{margin-top:6px}
-  .lineup{padding-top:32px}.lineup.ten{grid-template-columns:repeat(5,minmax(0,1fr))}
-  .badge{padding-top:8px}.badge input{flex:1 1 7em;width:auto}.badge span{flex:0 1 6.4em;font-size:14px}
-  .board{padding-block:10px 32px}
-  .words{margin-top:12px;gap:8px}
-  .words button{min-height:54px}
-  .dock{position:sticky;bottom:0;z-index:5;margin:12px -18px 0;padding:10px 18px calc(10px + env(safe-area-inset-bottom));background:var(--paper);border-top:2px solid var(--ink)}
-  .dock button{width:100%;min-height:54px;font-size:18px}
-  .ask .dock{background:var(--pale)}
-  .acts:not(.dock,.prizes,.chat)>.go{flex:1 1 100%}
-  .band{padding:36px 0}
-  .pickers{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pickers>button{grid-column:1/-1;order:1}.pickers label{display:grid;gap:4px;font-size:15px}.pickers select{width:100%;max-width:none}
-  .times li{grid-template-columns:6.4em minmax(0,1fr)}
-  .prizes3,.help{grid-template-columns:minmax(0,1fr)}
-  .proof th{width:5.6em}.proof td,.proof th{font-size:15px;padding-block:8px}
+/* 휴대폰 화면. style.css 다음에 읽는다. 기준은 390x844이고 320px에서도 옆으로 넘치지 않는다.
+   위에서 아래로 놓는 순서: 줄 선 일곱 명 → 질문 → 이름 다섯 개 → 엄지 자리의 단추 하나.
+   잰 값과 화면 사진은 docs/phone.md에 있고, test/phone.py가 다시 잰다. */
+@media (max-width: 600px) {
+  h1 { font-size: 31px }
+  .lead { font-size: var(--t17); line-height: 1.5 }
+  .top { min-height: 50px }
+  .top nav { gap: var(--g12) }
+  .top button { padding: 0 var(--g4) }
+  .head { padding-block: var(--g4) var(--g12) }
+  .head .lead { margin-top: var(--g4) }
+
+  /* 줄 선 일곱 명. 노는 동안에는 화면 맨 위에 붙어서, 말싸움하는 내내 누구에게 몇 표가 몰렸는지 보인다. */
+  .wall .wrap { padding-inline: var(--g8) }
+  .lineup { gap: 2px; padding-top: 32px }
+  body.playing:not(:has(#nick)) .wall:has(.lineup:not(.ten, .many)) { position: sticky; top: 0; z-index: 6 }
+  .playing #board { min-height: calc(100svh - 124px) }
+  .lineup.ten { grid-template-columns: repeat(5, minmax(0, 1fr)) }                       /* 친구가 서너 명이면 다섯 명씩 두 줄 */
+
+  /* 질문과 이름 다섯 개. 두 칸씩 놓고 마지막 하나는 한 줄을 다 쓴다. */
+  .badge { padding-top: var(--g8) }
+  .badge input { flex: 1 1 7em; width: auto }
+  .badge span { flex: 0 1 6.4em; font-size: var(--t14) }
+  .board { padding-block: var(--g12) var(--g28) }
+  .words { grid-template-columns: 1fr 1fr; gap: var(--g8); margin-top: var(--g12) }
+  .words button { min-height: 54px; padding: var(--g8); font-size: var(--t17) }
+  .words button:last-child { grid-column: 1 / -1 }
+
+  /* '이 답으로 숨기', '투표하기': 엄지가 닿는 맨 아래에 붙어 따라온다. */
+  .dock { margin: var(--g12) calc(var(--g18) * -1) 0; padding: var(--g8) var(--g18) calc(var(--g8) + env(safe-area-inset-bottom)); border-top: 2px solid var(--ink) }
+  .dock button { width: 100%; min-height: 54px; font-size: var(--t19) }
+  .acts:not(.dock, .prizes, .chat) > .go { flex: 1 1 100% }
+
+  /* 몰아가기와 투표는 화면 폭을 다 쓴다. 답 세 개가 한 줄에 들어간다. */
+  .foot .ask { margin-inline: calc(var(--g18) * -1); border-block: 2px solid var(--ink) }
+  .foot .ask .said li { grid-template-columns: 128px minmax(0, 1fr); gap: var(--g4) var(--g8) }
+  .foot .ask .said .who { gap: var(--g4) }
+  .foot .ask .who button, .foot .ask .who span { padding: 0 var(--g8) }
+  .foot .ask .said .ans { font-size: var(--t15) }
+  .foot .ask .said .ans .rk { margin-right: var(--g8) }
+  .ballot { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+  .ballot:not(.many):has(button:nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+
+  /* 첫 화면 아래와 다른 쪽 */
+  .band { padding: var(--g28) 0 }
+  .pickers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--g12) }
+  .pickers > button { grid-column: 1 / -1; order: 1 }
+  .pickers label { display: grid; gap: var(--g4); font-size: var(--t15) }
+  .pickers select { width: 100%; max-width: none }
+  .times li { grid-template-columns: 6.4em minmax(0, 1fr) }
+  .prizes3, .help { grid-template-columns: minmax(0, 1fr) }
+  .rank li { grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) auto }
+  .bars li { grid-template-columns: minmax(0, 7.2em) minmax(0, 1fr) 2.6em }
+  .proof th { width: 5.6em }
+  .proof td, .proof th { font-size: var(--t15); padding-block: var(--g8) }
+  .cast { grid-template-columns: 1fr 1fr; gap: var(--g18) var(--g12) }
+  .cast .role { font-size: var(--t19) }
+  .cast p { font-size: var(--t15) }
+  .bye .hd { width: 84px; height: 84px }
+  .file { grid-template-columns: 120px minmax(0, 1fr); gap: var(--g12) }
 }
-@media(max-width:600px){.cast{grid-template-columns:1fr 1fr;gap:22px 14px}.cast .role{font-size:18px}.cast p{font-size:15px}.bye .hd{width:84px;height:84px}}
-@media(max-width:360px){.rooms a{display:block}.rooms a span{display:block}.rank li{gap:8px;font-size:15px}.wrap{padding-inline:14px}}
-@media(max-width:600px){#board>.result .said li,#board>div>.said li{grid-template-columns:minmax(0,1fr)}.words{grid-template-columns:1fr 1fr}.words button{padding:8px 6px;font-size:17px}.words button:last-child{grid-column:1/-1}.lineup{gap:2px}.wall .wrap{padding:0 8px}.top nav{gap:14px;font-size:15px}.rank li{grid-template-columns:minmax(0,7.5em) minmax(0,1fr) auto}}
-@media(max-width:600px){.top nav{gap:12px;font-size:15px}.top button{padding:0 4px}.bars li{grid-template-columns:minmax(0,7.2em) minmax(0,1fr) 2.6em}.file{grid-template-columns:120px minmax(0,1fr);gap:14px}}
-@media(max-width:360px){
-  .dock{margin-inline:-14px;padding-inline:14px}
-  .ledger li{grid-template-columns:minmax(0,1fr) auto}.ledger small{grid-column:1/-1}
-  .days b{font-size:14px}
+
+/* 키 작은 폰, 눕힌 폰: 줄 선 일곱 명을 붙이지 않고 답할 자리를 남긴다. */
+@media (max-width: 600px) and (max-height: 599px) {
+  body.playing:not(:has(#nick)) .wall:has(.lineup:not(.ten, .many)) { position: relative }
+}
+
+/* 320px 폰: 좌우 여백을 줄이고, 덧붙인 말은 다음 줄로 내린다. */
+@media (max-width: 360px) {
+  .wrap { padding-inline: var(--g12) }
+  .dock, .foot .ask { margin-inline: calc(var(--g12) * -1); padding-inline: var(--g12) }
+  .foot .ask .said li { grid-template-columns: 58px minmax(0, 1fr) }
+  .lineup li.out::after { font-size: 10px; overflow-wrap: normal }
+  .rooms a, .rooms a span { display: block }
+  .rank li { gap: var(--g8); font-size: var(--t15) }
+  .ledger li { grid-template-columns: minmax(0, 1fr) auto }
+  .ledger small { grid-column: 1 / -1 }
+  .days b { font-size: var(--t14) }
 }

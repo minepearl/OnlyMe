@@ -1,6 +1,7 @@
 // GenRank.com 답변으로 이번 주 문제를 낸다.
 //   npm run check   질문 50개만 받아 문제가 얼마나 나오는지 본다 (참가 등록 전 키로도 된다)
 //   npm run fetch   이번 주 문제를 모두 만든다. 한도가 차면 멈추고, 다시 실행하면 이어서 받는다.
+// 매주 월, 화요일에 .github/workflows/weekly.yml(cron '23 0 * * 1,2')이 이 파일을 부른다. 새 측정 주가 끝났으면 다시 받아 data/에 저장하고, 같은 주면 아무것도 받지 않는다.
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -130,7 +131,9 @@ const rooms = { status: 'live', complete: !stopped, week, models: names, asked, 
   puzzles: puzzles.map(({ keys, score, lost, ...p }) => p) }
 await mkdir(path.join(dir, 'weeks'), { recursive: true })
 await writeFile(path.join(dir, 'rooms.json'), pack(rooms))
-// 친구에게 보낸 문제가 4주 동안 열리도록 지난 문제를 남긴다.
+// 친구에게 보낸 문제와 질문마다의 쪽이 4주 동안 열리도록 지난 문제를 남긴다.
+// 새 주로 넘어갈 때는 지난 rooms.json에서 카테고리와 AI의 설명까지 옮겨 둔다. 지난 질문의 쪽에서도 똑같이 놀 수 있다.
+if (old?.status === 'live' && old.week < week && old.puzzles.length >= 10) await writeFile(path.join(dir, 'weeks', old.week + '.json'), JSON.stringify({ week: old.week, models: old.models, cats: old.cats, puzzles: old.puzzles.map(({ slug, text, cat, leaf, words, a, lines, about }) => ({ slug, text, cat, leaf, words, a, lines, about })) }))
 await writeFile(path.join(dir, 'weeks', week + '.json'), JSON.stringify({ week, models: names, puzzles: puzzles.map(p => ({ slug: p.slug, text: p.text, words: p.words, a: p.a })) }))
 for (const f of (await readdir(path.join(dir, 'weeks'))).sort().reverse().slice(4)) await rm(path.join(dir, 'weeks', f))
 console.log(`\n저장했어요. 이번 실행의 API 요청: ${api.calls}번. 다음은 npm run build`)

@@ -11,7 +11,7 @@ export const PAGE = {
     desc: `"${q.text}"에 AI들이 ${q.words.join(', ')} 가운데 무엇을 먼저 말했을까요? AI들 사이에 숨어서 맞혀 보세요.` }),
   // 카테고리마다: c/animals-dogs.html
   category: g => ({ file: `c/${g.key}.html`, title: `${g.name} 문제로 하는 온리미`, og: { name: 'c-' + g.key, text: `${g.name}, AI처럼 답할 수 있을까?`, me: 5 },
-    desc: `${g.name} 질문 ${g.list.length}개. AI 여섯이 서로 다르게 답한 문제만 모았어요. 그 사이에 숨어 보세요.` }),
+    desc: `${g.name} 질문 ${g.list.length + g.past.length}개. AI 여섯이 서로 다르게 답한 문제만 모았어요. 그 사이에 숨어 보세요.` }),
   // AI 브랜드마다: ai/claude.html
   ai: a => ({ file: `ai/${a.slug}.html`, title: `${a.name} 인사기록: ${a.role}`, og: { name: 'ai-' + a.slug, text: `${a.name} 인사기록, ${a.role}`, me: 9 },
     desc: `${a.habit} 이번 주 문제 ${a.all}개 중 ${a.caught}번 사람으로 몰렸어요.` })

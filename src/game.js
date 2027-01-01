@@ -9,6 +9,7 @@ import { attendance, board as ledgerBoard, ledger, shop } from './next.js'
 import { BACK, climb, lay, light, lunchAlarm, rank, today } from './today.js'
 import { PRIZES, SAFE, losers, merge, read, tidy, toward, verdict } from './bet.js'
 
+if (typeof opened === 'function') opened()   // 게임 파일이 도착했다. '늦게 오고 있어요' 안내를 끈다 (첫 HTML의 script)
 const B = document.body.dataset, board = $('#board'), lineup = $('#lineup')
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches
 const store = {
@@ -64,7 +65,9 @@ if (!calm && lineup) setInterval(() => {
 }, 900)
 // inside: 이름표와 내기 안내는 첫 답을 낸 뒤에 접는다. 고르는 도중에 접으면 단추가 밀려 올라간다.
 const show = (...kids) => { document.body.classList.add('inside'); board.replaceChildren(...kids.flat().filter(Boolean)); const h = $('h1,h2', board); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); h.style.outline = 'none' } }
-const top = () => { const y = $('.wall').getBoundingClientRect().top + scrollY - 8; if (scrollY > y || scrollY < y - 260) scrollTo({ top: Math.max(0, y), behavior: calm ? 'auto' : 'smooth' }) }
+// 줄 선 일곱 명은 휴대폰에서 노는 동안 화면 맨 위에 붙어 있으므로(phone.css), 원래 자리는 바로 위 요소의 아래쪽으로 잰다
+const lidded = () => getComputedStyle($('.wall')).position === 'sticky'
+const top = () => { const over = [$('.head'), $('header')].find(e => e?.offsetParent), y = (over ? over.getBoundingClientRect().bottom : 0) + scrollY - (lidded() ? 0 : 8); if (scrollY > y || scrollY < y - 260) scrollTo({ top: Math.max(0, y), behavior: calm ? 'auto' : 'smooth' }) }
 
 // ── 방 만들기 ──
 let G
@@ -84,7 +87,7 @@ function room({ n = 6, cat = '', daily = false, first = null, opening = false })
     const all = [...ai, ...(puzzles[0]?.past ?? []).flatMap((w, k) => D.models.map((name, i) => ({ name: `${name}, ${k + 1}주 전`, i, week: k })))]
     bots = shuffle(all.filter(b => puzzles.every(p => reply(p, b))), r).slice(0, n)
   }
-  if (!puzzles.length) return show(...empty(D.puzzles.length > 0, () => room({})))
+  if (!puzzles.length) { show(...empty(D.puzzles.length > 0, () => room({}))); return top() }
   const players = shuffle([{ me: true, name: '나' }, ...bots]).map((p, id) => ({ ...p, id, no: id + 1 }))   // 오늘의 방도 문제만 같고, 자리는 열 때마다 새로 섞는다
   G = { n, cat, daily, r, players, puzzles, rounds: Math.min(rounds, puzzles.length), leave, at: -1, mine: [], fooled: [], posts: [], got: 0 }
   G.me = players.find(p => p.me); next(opening)
@@ -96,7 +99,7 @@ const meta = right => el('p', { className: 'meta' }, el('span', {}, `${G.daily ?
 function next(opening) {
   G.at++; G.q = G.puzzles[G.at]; G.fresh = G.at === BACK && G.n === 6 ? comeback() : null; G.view = shuffle([0, 1, 2, 3, 4], G.r); G.lines = null
   if (B.preview) G.lines = JSON.parse($('#LINES').textContent)[G.q.slug] ?? null
-  else G.ready = fetch(`${B.base}lines/${G.q.slug}.json${B.v ?? ''}`).then(r => r.ok ? r.json() : null).then(l => { if (l) G.lines = l }).catch(() => {})
+  else G.ready = fetch(`${B.base}lines/${B.lines ?? ''}${G.q.slug}.json${B.v ?? ''}`).then(r => r.ok ? r.json() : null).then(l => { if (l) G.lines = l }).catch(() => {})
   store.set({ seen: [...new Set([...store.get().seen, G.q.slug])].slice(-2000) })
   stand(G.players); if (G.net) return; pickWords(25, opening); if (!opening) top()
 }
@@ -147,7 +150,7 @@ function answers(chip, list = alive()) {
   const groups = new Map()
   for (const p of list) { const k = String(G.ans[p.id]); groups.set(k, [...(groups.get(k) ?? []), p]) }
   return el('ul', { className: 'said' }, [...groups.values()].sort((a, b) => b.length - a.length).map(g =>
-    el('li', {}, el('p', { className: 'ans' }, G.ans[g[0].id].map((w, i) => el('span', { className: 'rk' }, el('i', { 'aria-label': `${i + 1}등` }, i + 1), G.q.words[w])), G.ans[g[0].id].length < 3 && el('em', {}, ' 여기까지만 말함')), el('div', { className: 'who' }, g.map(chip)))))
+    el('li', {}, el('p', { className: 'ans' }, G.ans[g[0].id].map((w, i) => el('span', { className: 'rk' }, el('i', { 'aria-label': `${i + 1}등` }, i + 1), G.q.words[w])), G.ans[g[0].id].length < 3 && el('em', {}, G.ans[g[0].id].length < 2 ? '하나만 말함' : '둘만 말함')), el('div', { className: 'who' }, g.map(chip)))))
 }
 const nth = (p, w) => G.ans[p.id].indexOf(w)              // 0이 1등, 없으면 -1
 // 그 이름을 두고 AI가 실제로 한 말
@@ -194,7 +197,7 @@ function table(late) {
   }
   let hurry; log.addEventListener('click', () => hurry?.())
   const wait = ms => calm ? null : new Promise(ok => { const t = setTimeout(ok, ms); hurry = () => { clearTimeout(t); ok() } })
-  const follow = e => { const b = e.getBoundingClientRect(), over = b.bottom - innerHeight + 18, up = b.top - 90; if (over > 0 || up < 0) scrollBy({ top: over > 0 ? Math.min(over, up) : up, behavior: calm ? 'auto' : 'smooth' }) }
+  const follow = e => { const b = e.getBoundingClientRect(), over = b.bottom - innerHeight + 18, up = b.top - (lidded() ? $('.wall').offsetHeight + 14 : 90); if (over > 0 || up < 0) scrollBy({ top: over > 0 ? Math.min(over, up) : up, behavior: calm ? 'auto' : 'smooth' }) }
   const spoke = new Set(), put = (p, text, from, mood) => { spoke.add(p); fx.talk(known(p) ? LOOK[p.i] : -1, Math.ceil(text.length / 6)); const li = el('div', { className: `talk${p.me ? ' me' : p.human ? ' mate' : ''}${from ? ' real' : ''}` }, el('b', { 'aria-label': p.me ? '나' : `${p.no}번 ${p.name}` }, head(p, mood), el('i', {}, p.no)), el('p', {}, !p.me && el('span', { className: 'by' }, p.name), text, from && el('small', {}, from))); log.append(li); follow(li) }
   const say = async (...a) => { await wait(950); put(...a) }
   const note = async t => { await wait(700); const e = el('p', { className: 'turn' }, t); log.append(e); follow(e) }
@@ -493,7 +496,7 @@ function inside(net) {
   stay(); const who = el('div'); net.onpeople = names => who.replaceChildren(crowded(names)); net.onpeople(net.crew.names)
   show(el('h2', {}, `${net.crew.names[0]} 님 방에 들어왔어요`), el('p', { className: 'sub' }, `${net.crew.names[0]} 님이 시작을 누르면 바로 시작해요.`), who, el('div', { className: 'acts' }, el('button', { type: 'button', on: () => leave(net) }, '방 나가기'))); top()
 }
-const leave = net => { net.quit = true; net.close(); clearInterval(timer); document.body.classList.remove('playing'); lobby() }
+const leave = net => { $('.away')?.remove(); net.quit = true; net.close(); clearInterval(timer); document.body.classList.remove('playing'); lobby() }
 const stay = () => navigator.wakeLock?.request('screen').catch(() => {})   // 기다리거나 노는 동안 화면이 꺼지지 않게
 // 시작 신호가 올 때마다 한 판을 한다
 async function run(net) {
@@ -507,6 +510,7 @@ async function run(net) {
   } catch (e) { if (net.quit) return; if (!['lost', 'apart'].includes(e.message)) throw e; net.quit = true; net.close(); if (e.message === 'lost') return gone(); lobby('', '화면들이 서로 어긋나서 멈췄어요. 새 방에서 다시 해 주세요.') }
 }
 function gone() {
+  $('.away')?.remove()
   clearInterval(timer); document.body.classList.remove('playing')
   show(el('h2', {}, '친구와 연결이 끊겼어요'), el('p', { className: 'sub' }, '친구가 나갔거나 인터넷이 끊겼어요.'), el('div', { className: 'acts' }, el('button', { type: 'button', className: 'go', on: () => lobby() }, '새 방 만들기'), el('button', { type: 'button', on: () => room({}) }, '혼자 하기')))
 }
@@ -521,11 +525,16 @@ async function duo(net, { seat, names, seed, game }) {
   // 모두가 하나씩 내는 값. 아직 안 낸 사람 수가 바뀔 때마다 left를 부른다.
   const all = (k, v, left) => { net.send(key(k), v); let wait = n - 1; return Promise.all(seats.map((_, s) => s === seat ? v : net.wait(key(k), s).then(x => { left?.(--wait); return x }))) }
   const idle = (m, t) => m.choose(el('p', { className: 'turn wait' }, t)); let m
+  // 내가 고르는 동안 연결이 끊기면, 다 고를 때까지 기다리지 않고 바로 알린다
+  const cut = new Promise((_, no) => { net.onlost = () => no(new Error('lost')) }), live = p => Promise.race([p, cut]); cut.catch(() => {})
+  // 13초 넘게 조용한 친구가 있으면 벽 아래에 알린다. 화면이 바뀌어도 남아 있고, 다시 들리면 사라진다.
+  const still = new Set(), away = el('p', { className: 'away', role: 'status', hidden: true }); $('.away')?.remove(); $('.wall').append(away)
+  net.onquiet = (s, on) => { if (here !== G || s === seat) return; on ? still.add(s) : still.delete(s); away.hidden = !still.size; away.textContent = still.size ? `${[...still].map(s => `${names[s]} 님`).join(', ')} 화면이 조용해요. 1분까지 기다려요.` : '' }
   net.onleft = s => { const p = seats[s]; if (p && !p.away && here === G) { p.away = true; if (m?.log.isConnected) m.log.append(el('p', { className: 'turn' }, `${p.name} 님이 나가서 컴퓨터가 대신 해요.`)) } }
   while (G === here) {
     next(); await G.ready; if ((await all('lines', !!G.lines)).some(x => !x)) G.lines = null   // 한 명이라도 설명을 못 받았으면 모두 쓰지 않는다
     // 1. 동시에 답을 고른다
-    const mine = await new Promise(ok => pickWords(25, false, (pick, late) => ok({ pick, late }))); if (G.at === 0) top()
+    const mine = await live(new Promise(ok => pickWords(25, false, (pick, late) => ok({ pick, late })))); if (G.at === 0) top()
     const turn = el('p', { className: 'turn wait' }, `${them} 고르기를 기다려요.`); show(meta(), el('h2', {}, G.q.text), el('p', { className: 'sub' }, `내 답: ${spoken(mine.pick)}`), turn)
     const fine = v => Array.isArray(v) && v.length === 3 && new Set(v).size === 3 && v.every(w => [0, 1, 2, 3, 4].includes(w)), picks = (await all('pick', mine.pick, k => { if (many && k) turn.textContent = `${k}명이 더 고르면 열려요.` })).map(v => fine(v) ? v : [0, 1, 2])
     G.ans = Object.fromEntries(alive().map(p => [p.id, p.human ? picks[p.seat] : reply(G.q, p)])); G.votes = suspect(alive(), G.ans, G.r)
@@ -536,10 +545,10 @@ async function duo(net, { seat, names, seed, game }) {
     let asked = 0; const order = seats.map((_, i) => (G.at + i) % n)
     for (const k of order) {
       const c = await grill(m, seats[k]); if (!c) continue; asked++; G.asked = c.list.length; let i
-      if (k === seat) { i = c.list.indexOf(await excusing(m, c)); net.send(key('ex' + k), i) } else { idle(m, `${seats[k].name} 님이 둘러댈 말을 고르고 있어요.`); i = await net.wait(key('ex' + k), k); m.foot.replaceChildren() }
+      if (k === seat) { i = c.list.indexOf(await live(excusing(m, c))); net.send(key('ex' + k), i) } else { idle(m, `${seats[k].name} 님이 둘러댈 말을 고르고 있어요.`); i = await net.wait(key('ex' + k), k); m.foot.replaceChildren() }
       await excused(m, c, c.list[i] ?? c.list[0])
     }
-    m.rival = asked ? null : await spat(m); const first = G.votes.map(v => v.to), hits = [], jab = async () => { const x = await accusing(m, many ? 40 : 30); return { t: x.target?.id ?? null, w: x.w, k: x.kind, s: x.secret } }
+    m.rival = asked ? null : await spat(m); const first = G.votes.map(v => v.to), hits = [], jab = async () => { const x = await live(accusing(m, many ? 40 : 30)); return { t: x.target?.id ?? null, w: x.w, k: x.kind, s: x.secret } }
     const land = async (k, v) => {
       const t = byId(v?.t), target = t && t.seat !== k ? t : null, w = [0, 1, 2, 3, 4].includes(v?.w) ? v.w : null, kind = w == null || !target ? null : left(target, w) ? 'left' : v.k === 'rank' ? 'rank' : 'said', hit = { target, w, kind, secret: !!target && v?.s === true }
       hits.push(hit); await push(m, seats[k], hit)
@@ -554,7 +563,7 @@ async function duo(net, { seat, names, seed, game }) {
     const ghost = shuffle(G.votes, G.r)[0], gw = strange(ghost.from, ghost.to, G.ans, G.r), told = hits.map((h, i) => h.secret && { by: seats[order[i]], ...h }).filter(Boolean)
     await bulletin(m, shuffle([...told, { by: ghost.from, target: ghost.to, w: gw, kind: left(ghost.to, gw) ? 'left' : left(ghost.from, gw) ? 'said' : 'rank' }], G.r))
     // 3. 동시에 투표한다. s는 모든 화면의 의심이 같은지 보는 표시다.
-    const my = hits[order.indexOf(seat)].target, s = G.votes.map(v => v.to.id).join(''), vote = await ballot(m, my, 20); idle(m, `${them.replace(/이$/, '의')} 투표를 기다려요.`)
+    const my = hits[order.indexOf(seat)].target, s = G.votes.map(v => v.to.id).join(''), vote = await live(ballot(m, my, 20)); idle(m, `${them.replace(/이$/, '의')} 투표를 기다려요.`)
     const slips = await all('vote', { t: vote.id, s }, k => many && k && idle(m, `${k}명이 더 투표하면 함을 열어요.`)); if (slips.some(x => x?.s !== s)) throw new Error('apart')
     const thrown = slips.map((x, k) => { const t = byId(x.t); return t && t.seat !== k ? t : alive().find(bot) })
     const { before, out, h2, sub, tail, tied } = await unseal([...G.votes.map((v, i) => ({ ...v, first: first[i] })), ...thrown.map((to, k) => ({ from: seats[k], to }))])

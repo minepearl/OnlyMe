@@ -31,9 +31,11 @@ const tops = board.filter(b => b.n === board[0].n), human = { n: board[0].n, nam
 const share = Math.round(human.n / R.puzzles.length * 100)
 const reason = p => { const a = p.a[p.odd], solo = a.findIndex((w, i) => p.a.every((b, k) => k === p.odd || b[i] !== w)); return solo < 0 ? '전체 순서가 다른 AI들과 가장 달랐어요.' : `혼자 '${p.words[a[solo]]}'${/[가-힣]$/.test(p.words[a[solo]]) && (p.words[a[solo]].at(-1).charCodeAt(0) - 0xac00) % 28 ? '을' : '를'} ${['첫', '두', '세'][solo]} 번째로 말했어요.` }
 // 지난 몇 주의 같은 집계. 매주 사람으로 몰리는 AI가 바뀐다.
-const before = []
+const before = [], gone = []   // gone: 지난 4주에 냈다가 이번 주에는 빠진 문제. 주소를 살려 두려고 쪽을 계속 만든다.
+const weekText = s => { const [y, m, d] = s.split('-').map(Number); return `${y}년 ${m}월 ${d}일 시작 주` }
 for (const f of (await readdir(path.join(dir, 'weeks')).catch(() => [])).sort().reverse()) {
   const w = JSON.parse(await readFile(path.join(dir, 'weeks', f), 'utf8')); if (w.week >= R.week || w.puzzles.length < 10) continue
+  for (const p of w.puzzles) if (![...R.puzzles, ...gone].some(q => q.slug === p.slug)) gone.push({ ...p, odd: oddest(p.a), from: w })
   const n = w.models.map((_, i) => w.puzzles.filter(p => oddest(p.a) === i).length), top = Math.max(...n), [, mm, dd] = w.week.split('-').map(Number)
   before.push({ when: `${mm}월 ${dd}일 주`, name: w.models.filter((_, i) => n[i] === top).join(', '), n: top, each: n.filter(x => x === top).length > 1 ? '각각 ' : '', all: w.puzzles.length })
 }
@@ -50,9 +52,10 @@ const factList = !F?.full ? '' : `<ul class="facts">${[
   `<b>${best(F.yo).n}% 대 ${best(F.yo, Math.min).n}%</b>답변에 '~요'로 끝나는 문장이 있는 비율이에요. ${esc(nun(best(F.yo).name))} ${best(F.yo).n}%, ${esc(nun(best(F.yo, Math.min).name))} ${best(F.yo, Math.min).n}%예요.`
 ].map(x => `<li>${x}</li>`).join('')}</ul>`
 const loneList = xs => `<ul class="rooms why">${xs.map(x => `<li><a href="${gr.q(x.slug)}">${esc(x.text)}<span>${esc(loneLine(x))}</span></a><p class="cite">출처: <a href="${gr.q(x.slug)}">GenRank.com에서 이 질문의 AI 답변 보기</a>, ${week}</p></li>`).join('')}</ul>`
-const groups = Object.entries(R.cats).map(([key, name]) => ({ key, name, list: R.puzzles.filter(p => p.cat === key || p.leaf === key) }))
+const inCat = key => p => p.cat === key || p.leaf === key, cats = { ...Object.assign({}, ...gone.map(p => p.from.cats ?? {})), ...R.cats }
+const groups = Object.entries(cats).map(([key, name]) => ({ key, name, list: R.puzzles.filter(inCat(key)), past: gone.filter(inCat(key)) }))
 const rootsOf = groups.filter(g => R.puzzles.some(p => p.cat === g.key)).sort((a, b) => b.list.length - a.list.length)
-const paged = groups.filter(g => g.list.length >= (live ? 5 : 1)), pastOk = R.puzzles.filter(p => p.past).length >= 5
+const paged = groups.filter(g => g.list.length + g.past.length >= (live ? 5 : 1)), pastOk = R.puzzles.filter(p => p.past).length >= 5
 
 const looks = R.models.map(lookOf), figure = i => looks[i] >= 0 ? `c${looks[i]}` : 'ai'
 const lineup = me => `<div class="wall"><div class="wrap"><ol class="lineup" id="lineup" style="--cols:7">${[0, 1, 2, 3, 4, 5, 6].map(i => `<li${i === me ? ' class="me"' : ''}><svg viewBox="0 0 90 150" aria-hidden="true"><use href="#${i === me ? 'human' : me < 0 ? 'ai' : figure(i > me ? i - 1 : i)}"/>${i === me ? '<rect x="17" y="102" width="56" height="34" stroke="#17151c" stroke-width="3" class="plate"/>' : me < 0 ? '<use href="#plate"/>' : '<use href="#hold"/>'}<text x="45" y="127" class="n">${i + 1}</text></svg></li>`).join('')}</ol></div></div>`
@@ -70,7 +73,7 @@ const say3 = (x, a) => esc(a.map(w => x.words[w]).join(', ')), weekOf = s => { c
 const selfCase = x => `<li><h3>${looks[x.i] >= 0 ? bust(x.i).replace('<svg ', '<svg class="hd" ').replace('0 -4 90 96', '6 -2 78 78') : ''}<span>${esc(R.models[x.i])}, "${esc(x.text)}"</span></h3><div class="then"><div><b>지난주</b><p>${say3(x, x.old)}</p></div><div><b>이번 주</b><p>${say3(x, x.now)}</p></div></div>${x.self ? `<p class="sub">이번 주의 여섯과 나란히 세우면, ${esc(iga(R.models[x.i]))} 가장 남 같다고 찍는 답이 바로 지난주의 자기 답이에요.</p>` : ''}<p class="cite">출처: <a href="${gr.q(x.slug)}">GenRank.com에서 이 질문의 AI 답변 보기</a>, ${weekOf(x.week)}와 ${weekOf(R.week)}</p></li>`
 const flipped = S.rows.filter(x => x.now[0] !== x.old[0]), wide = x => x.text.length + say3(x, x.old).length + say3(x, x.now).length
 const poster = flipped.filter(x => x.self).sort((a, b) => wide(a) - wide(b))[0] ?? flipped[0]   // 첫 화면에는 짧아서 바로 읽히는 하나
-const source = (href, text) => `<p class="cite">출처: <a href="${href}">${text}</a>, ${week}</p>`
+const source = (href, text, when = week) => `<p class="cite">출처: <a href="${href}">${text}</a>, ${when}</p>`
 
 // 한 판의 끝과 벌칙. 첫 화면에서 결과가 어떻게 나오고 그다음 무엇을 하는지 먼저 보여 준다.
 const T = sample(R), P = R.prizes ?? {}, map = n => `https://map.naver.com/p/search/${encodeURIComponent(n)}`
@@ -85,22 +88,29 @@ const plusDays = n => new Date(Date.parse(R.week) + n * 864e5).toISOString().sli
 const timetable = !live ? '' : `<ol class="times">${[1, 2, 3, 4, 5, 6, 7].map(plusDays).map(d => { const [, mm, dd] = d.split('-').map(Number), q = today(R, d, T?.q.slug).puzzles[0]; return `<li data-day="${d}"><b>${mm}월 ${dd}일 ${'일월화수목금토'[new Date(d).getUTCDay()]}</b><span>${esc(q?.text ?? '')}</span></li>` }).join('')}</ol>`
 
 const pages = []
-function page({ file, title, desc, main, og, play = true, index = true, kind = '', json }) {
+// from: 지난 주의 쪽이면 그 주의 자료. 그 주의 문제 파일과 AI 순서로 논다.
+function page({ file, title, desc, main, og, play = true, index = true, kind = '', json, from }) {
   const r = '../'.repeat(file.split('/').length - 1)
   pages.push({ file, og, index: index && live, html: `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${head({ site: SITE, file, title, desc, og, index: index && live })}
 <link rel="icon" href="${r}icon.svg" type="image/svg+xml"><link rel="preload" href="${r}gugi.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="${r}style.css${V}"><link rel="stylesheet" href="${r}phone.css${V}">${json ? `<script type="application/ld+json">${JSON.stringify(json).replace(/</g, '\\u003c')}</script>` : ''}</head>
-<body data-base="${r}" data-home="${r}index.html" data-rooms="${r}weeks/rooms-${R.week}.json${V}" data-v="${V}" data-page="${kind}" data-cast="${looks}"${T ? ` data-sample="${T.q.slug}"` : ''}${process.env.BROKER ? ` data-broker="${esc(process.env.BROKER)}"` : ''}>
-${live ? `<div class="notice" id="late" data-week="${R.week}" hidden><p class="wrap">새 답변을 아직 받지 못해 ${week}의 문제로 놀고 있어요.</p></div>` : `<div class="notice"><p class="wrap">미리보기라 문제가 ${R.puzzles.length}개뿐이에요. 답과 설명은 모두 ${week} 실제 AI 답변이에요.</p></div>`}
+<body data-base="${r}" data-home="${r}index.html" data-rooms="${r}weeks/${from ? from.week : `rooms-${R.week}`}.json${V}" data-v="${V}" data-page="${kind}" data-cast="${from ? from.models.map(lookOf) : looks}"${from ? ` data-lines="${from.week}/"` : ''}${T ? ` data-sample="${T.q.slug}"` : ''}${process.env.BROKER ? ` data-broker="${esc(process.env.BROKER)}"` : ''}>
+${from ? `<div class="notice"><p class="wrap">지난 문제예요. ${weekText(from.week)}의 답변으로 놀아요. <a href="${r}index.html">이번 주 문제 하러 가기</a></p></div>` : live ? '' : `<div class="notice"><p class="wrap">미리보기라 문제가 ${R.puzzles.length}개뿐이에요. 답과 설명은 모두 ${week} 실제 AI 답변이에요.</p></div>`}
 <header class="wrap top"><a href="${r}index.html"><b>온리미</b></a><nav>${old ? `<a href="${r}self.html">지난주의 AI</a>` : ''}<a href="${r}how.html">규칙</a>${play ? '<button id="sound" type="button" hidden>소리 끄기</button>' : ''}</nav></header>
 ${main(r)}
-<footer><div class="wrap"><p class="src">출처: <a href="https://www.genrank.com/ko-kr">GenRank.com</a></p><p>${week}에 AI 여섯 곳이 실제로 한 답변이에요. 게임에 쓰려고 이름 다섯 개만 추려, 먼저 말한 순서로 놓았어요. 좋은 순서나 인기 순위가 아니에요.</p><p>캐릭터는 답변에서 센 말버릇을 보고 새로 그렸어요. 각 회사와는 관계없어요.</p>${REPO ? `<p><a href="${esc(REPO)}">GitHub에서 코드 보기</a></p>` : ''}</div></footer>
+${play ? `<div class="notice" id="slow" role="status" hidden><p class="wrap">게임 파일이 늦게 오고 있어요. 조금만 더 기다려 주세요. 문제와 AI 답은 지금도 볼 수 있어요.</p></div>
+<div class="notice" id="broken" role="alert" hidden><p class="wrap">게임 파일을 받지 못했어요. 인터넷을 확인한 뒤 다시 불러와 주세요. <a href="">다시 불러오기</a></p></div>
+${live && !from ? `<div class="notice" id="late" data-week="${R.week}" hidden><p class="wrap">새 답변을 아직 받지 못해 ${week}의 문제로 놀고 있어요.</p></div>` : ''}
+<noscript><div class="notice nojs"><p class="wrap">자바스크립트가 꺼져 있어 게임은 할 수 없어요. 문제와 AI 답은 그대로 볼 수 있어요.</p></div></noscript>
+<script>/* 게임 파일이 4초 안에 안 오면 늦는다고, 받지 못하면 실패했다고 화면 맨 위에 알린다. game.js가 켜지면 opened()를 부른다. */
+const tell = e => { e.hidden = false; document.body.prepend(e) }, waiting = setTimeout(() => tell(slow), 4000), opened = () => { clearTimeout(waiting); slow.hidden = true }, failed = () => { opened(); tell(broken) }</script>
+` : ''}<footer><div class="wrap"><p class="src">출처: <a href="https://www.genrank.com/ko-kr">GenRank.com</a></p><p>${from ? weekText(from.week) : week}에 AI 여섯 곳이 실제로 한 답변이에요. 게임에 쓰려고 이름 다섯 개만 추려, 먼저 말한 순서로 놓았어요. 좋은 순서나 인기 순위가 아니에요.</p><p>캐릭터는 답변에서 센 말버릇을 보고 새로 그렸어요. 각 회사와는 관계없어요.</p>${REPO ? `<p><a href="${esc(REPO)}">GitHub에서 코드 보기</a></p>` : ''}</div></footer>
 ${figures.trim()}
-${play ? `<script type="module" src="${r}game.js${V}"></script>` : ''}</body></html>` })
+${play ? `<script type="module" src="${r}game.js${V}" onerror="failed()"></script>` : ''}</body></html>` })
 }
-const roomList = (list, r) => `<ul class="rooms">${list.map(p => `<li><a href="${r}q/${p.slug}.html">${esc(p.text)}<span>${esc(R.cats[p.leaf] ?? R.cats[p.cat] ?? '')}</span></a></li>`).join('')}</ul>`
+const roomList = (list, r) => `<ul class="rooms">${list.map(p => `<li><a href="${r}q/${p.slug}.html">${esc(p.text)}<span>${esc(cats[p.leaf] ?? cats[p.cat] ?? '')}</span></a></li>`).join('')}</ul>`
 const ranks = `<ol class="rank">${board.map(b => `<li><span>${esc(b.name)}</span><div class="bar" style="width:${Math.max(1, b.n / human.n * 100)}%"></div><span>${b.n}번</span></li>`).join('')}</ol>`
 
 page({ ...PAGE.home(),
@@ -118,7 +128,7 @@ ${old ? `<section class="band${prizeList ? ' pale' : ''}"><div class="wrap"><h2>
 <section class="band pale"><div class="wrap"><h2>이번 주 가장 사람 같은 AI는 ${esc(copula(human.name))}</h2><p class="sub">문제 ${R.puzzles.length}개에서 AI 여섯끼리만 서로 지목하게 했더니, ${esc(iga(human.name))} ${human.each}${human.n}번 사람으로 몰려 쫓겨났어요.</p>${ranks}${trend}<h3 style="margin-top:28px">이런 답 때문에 몰렸어요</h3><ul class="rooms why">${proof(topProof, r)}</ul><p class="cite"><a href="${r}human.html">문제 ${R.puzzles.length}개의 결과 모두 보기</a></p></div></section>
 <section class="band"><div class="wrap"><h2>이렇게 숨어요</h2><ol class="how"><li><p>질문과 이름 다섯 개가 나와요. AI가 먼저 말했을 것 같은 순서로 세 개를 골라요.</p></li><li><p>답이 공개되면 회의가 열려요. 여럿이 말한 걸 혼자 빼놓거나, 아무도 안 한 말을 혼자 꺼내면 AI들이 따져요.</p></li><li><p>당신 차례가 오면 진짜 AI가 했던 설명 가운데 맞는 걸 골라 둘러대세요. AI랑 똑같이 말하면 한편인 줄 알고, 엉뚱한 설명을 대면 의심이 커져요.</p></li><li><p>다른 참가자의 수상한 답을 대놓고, 또는 익명으로 따져 의심을 떠넘긴 뒤 투표해요. 표를 가장 많이 받은 쪽이 쫓겨나요.</p></li><li><p>3라운드에는 지난주의 AI가 빈자리로 복직해요. 다섯 라운드를 버티면 사원증, 들키면 해고 통지서가 나와요.</p></li></ol>${film ? `<video controls playsinline preload="none" poster="${r}demo.jpg"><source src="${r}demo.mp4" type="video/mp4"></video><p class="cite">실제 게임 화면으로 만든 1분 영상이에요.</p>` : ''}</div></section>
 <section class="band"><div class="wrap">${timetable ? `<h2>이번 주 오늘의 방</h2><p class="sub">날마다 첫 문제예요. 밤 12시에 다음 방이 열리고, 이번 주에는 같은 문제가 다시 나오지 않아요. 월요일에는 새 주의 답변으로 문제를 통째로 바꿔요.</p>${timetable}` : ''}<h2${timetable ? ' style="margin-top:44px"' : ''}>이번 주 문제</h2>${roomList(R.puzzles.slice(0, 12), r)}${paged.length ? `<p class="cite">주제별로 보기: ${rootsOf.filter(g => paged.includes(g)).map(g => `<a href="${r}c/${g.key}.html">${esc(g.name)}</a>`).join(', ')}</p>` : ''}</div></section>
-<section class="band pale"><div class="wrap"><h2>안 될 때는</h2><ul class="help"><li><b>문제가 안 나와요</b><p>늦어지면 "문제를 가져오고 있어요"가 나와요. 15초가 지나거나 오류가 나면 까닭과 함께 '다시 가져오기' 단추가 떠요.</p></li><li><b>고른 주제에 문제가 없어요</b><p>"이 조건에 맞는 문제가 이번 주에는 없어요"가 나오면 '전체 문제로 하기'를 누르세요.</p></li><li><b>친구가 못 들어와요</b><p>방을 만든 폰에서 온리미 화면을 열어 두세요. 다른 앱에 다녀와도 같은 코드로 다시 이어져요.</p></li><li><b>지난주 날짜가 보여요</b><p>새 주의 답변을 받지 못하면 지난 문제로 이어 가고, 화면 맨 위에 그렇다고 알려요.</p></li></ul></div></section></main>` })
+<section class="band pale"><div class="wrap"><h2>안 될 때는</h2><ul class="help"><li><b>느려요</b><p>"문제를 가져오고 있어요", 5초가 넘으면 "인터넷이 느린가 봐요"가 나와요. 기다리면 이어져요.</p></li><li><b>오류가 나요</b><p>"인터넷이 끊겨 있어요", "문제를 가져오지 못했어요"처럼 까닭이 나와요. 옆의 '다시 가져오기'를 누르세요.</p></li><li><b>고른 주제에 문제가 없어요</b><p>"이 조건에 맞는 문제가 이번 주에는 없어요"가 나오면 '전체 문제로 하기'를 누르세요.</p></li><li><b>친구가 멈췄어요</b><p>"친구 화면이 조용해요"가 뜨면 1분까지 기다려요. 그래도 안 오면 컴퓨터가 대신 하거나 판을 멈춰요.</p></li><li><b>친구가 못 들어와요</b><p>방을 만든 폰에서 온리미 화면을 열어 두세요. 다른 앱에 다녀와도 같은 코드로 다시 이어져요.</p></li><li><b>지난주 날짜가 보여요</b><p>새 주의 답변을 받지 못하면 지난 문제로 이어 가고, 화면 맨 위에 그렇다고 알려요.</p></li></ul></div></section></main>` })
 
 if (old) page({ file: 'self.html', title: 'AI는 지난주 자기도 못 알아봐요, 온리미', desc: selfLead, og: { name: 'self', text: 'AI는 지난주 자기도 못 알아본다', me: 9 }, play: false,
   main: r => `<main><div class="wrap head"><h1>AI는 지난주 자기도<br>못 알아봐요</h1><p class="lead">${selfLead}</p>${selfBars}<p class="sub">첫 이름이 달랐던 비율이에요. ${selfWhy}</p><p class="sub">${selfHow}</p><p class="cite">출처: <a href="https://www.genrank.com/ko-kr">GenRank.com</a>, ${S.ago.map((_, k) => weekOf(R.puzzles.find(p => p.past).past[k].week)).reverse().join(', ')}, ${weekOf(R.week)}</p></div>
@@ -146,16 +156,16 @@ page({ file: 'human.html', title: `이번 주 가장 사람 같은 AI, ${human.n
 ${F?.full ? `<section class="band pale"><div class="wrap"><h2>답변 ${some(F.answers)}개를 세어 봤더니</h2>${factList}<p class="sub">여섯 AI가 모두 이름을 말한 질문 ${F.full}개에서 센 숫자예요. 같은 이름인지는 GenRank.com이 붙인 이름으로 비교했어요.</p>${F.lone?.length ? `<h3 style="margin-top:28px">혼자 딴소리한 AI</h3>${loneList(F.lone)}` : ''}</div></section>` : ''}
 ${hist.map(b => `<section class="band"><div class="wrap"><h2>${esc(iga(b.name))} 몰린 문제 ${b.n}개</h2><ul class="rooms why">${proof(R.puzzles.filter(p => p.odd === b.i).slice(0, 5), r)}</ul>${b.n > 5 ? `<details><summary>나머지 ${b.n - 5}개 보기</summary><ul class="rooms why">${proof(R.puzzles.filter(p => p.odd === b.i).slice(5), r)}</ul></details>` : ''}</div></section>`).join('')}<div class="wrap board"><a class="btn go" href="${r}index.html">나도 숨어 보기</a></div></main>` })
 
-for (const p of R.puzzles) {
-  const odd = R.models[p.odd]
-  page({ ...PAGE.question(p),
+for (const p of [...R.puzzles, ...gone]) {
+  const from = p.from, models = (from ?? R).models, odd = models[p.odd]
+  page({ ...PAGE.question(p), from,
     main: r => `<main><div class="wrap head"><h1>${esc(p.text)}</h1><p class="lead">AI 여섯이 ${esc(p.words.join(', '))} 가운데 먼저 말한 순서가 서로 달라요. 이 사이에 숨을 수 있을까요?</p></div>
-${lineup(p.slug.length % 7)}<div class="wrap board" id="board"><div class="acts" style="margin-top:0"><button class="go" type="button" data-play="${esc(p.slug)}">이 문제로 숨기</button></div><p class="say" id="status" aria-live="polite"></p>${source(gr.q(p.slug), 'GenRank.com에서 이 질문의 AI 답변 보기')}
-<details><summary>AI들의 답 먼저 보기 (정답이 나와요)</summary><p>AI끼리 지목하면 <b>${esc(odd)}</b>${shut(odd) ? '이' : '가'} 쫓겨나요. ${esc(reason(p))}</p><table>${p.a.map((a, i) => `<tr><th scope="row">${esc(R.models[i])}</th><td>${esc(a.map(w => p.words[w]).join(', '))}${p.lines?.[i]?.[0] ? `<br><small>"${esc(p.lines[i][0])}"</small>` : ''}</td></tr>`).join('')}</table></details>
-${p.leaf && paged.some(g => g.key === p.leaf) ? `<p class="cite"><a href="${r}c/${p.leaf}.html">${esc(R.cats[p.leaf])} 문제 더 보기</a></p>` : ''}</div></main>` })
+${lineup(p.slug.length % 7)}<div class="wrap board" id="board"><div class="acts" style="margin-top:0"><button class="go" type="button" data-play="${esc(p.slug)}">이 문제로 숨기</button></div><p class="say" id="status" aria-live="polite"></p>${source(gr.q(p.slug), 'GenRank.com에서 이 질문의 AI 답변 보기', from && weekText(from.week))}
+<details><summary>AI들의 답 먼저 보기 (정답이 나와요)</summary><p>AI끼리 지목하면 <b>${esc(odd)}</b>${shut(odd) ? '이' : '가'} 쫓겨나요. ${esc(reason(p))}</p><table>${p.a.map((a, i) => `<tr><th scope="row">${esc(models[i])}</th><td>${esc(a.map(w => p.words[w]).join(', '))}${p.lines?.[i]?.[0] ? `<br><small>"${esc(p.lines[i][0])}"</small>` : ''}</td></tr>`).join('')}</table></details>
+${p.leaf && paged.some(g => g.key === p.leaf) ? `<p class="cite"><a href="${r}c/${p.leaf}.html">${esc(cats[p.leaf])} 문제 더 보기</a></p>` : ''}</div></main>` })
 }
 for (const g of paged) page({ ...PAGE.category(g),
-  main: r => `<main><div class="wrap head"><h1>${esc(g.name)}</h1><p class="lead">AI들의 답이 갈린 문제 ${g.list.length}개가 있어요.</p></div>${lineup(5)}<div class="wrap board" id="board"><div class="acts" style="margin-top:0"><button class="go" type="button" data-cat="${g.key}">이 주제로 숨기</button></div><p class="say" id="status" aria-live="polite"></p>${roomList(g.list.slice(0, 40), r)}${source(gr.c(g.key), 'GenRank.com에서 이 카테고리 순위 보기')}</div></main>` })
+  main: r => `<main><div class="wrap head"><h1>${esc(g.name)}</h1><p class="lead">${g.list.length ? `이번 주에 AI들의 답이 갈린 문제가 ${g.list.length}개 있어요.` : '이번 주에는 AI들의 답이 갈린 문제가 없어요. 지난 문제로 놀 수 있어요.'}</p></div>${lineup(5)}<div class="wrap board" id="board"><div class="acts" style="margin-top:0">${g.list.length ? `<button class="go" type="button" data-cat="${g.key}">이 주제로 숨기</button>` : `<a class="btn go" href="${r}index.html">이번 주 문제로 숨기</a>`}</div><p class="say" id="status" aria-live="polite"></p>${g.list.length ? roomList(g.list.slice(0, 40), r) : ''}${g.past.length ? `<h2 style="margin-top:28px">지난 문제</h2>${roomList(g.past.slice(0, 40), r)}` : ''}${source(gr.c(g.key), 'GenRank.com에서 이 카테고리 순위 보기')}</div></main>` })
 page({ file: 'friend.html', index: false, kind: 'friend', title: '친구가 진짜 AI들 사이에 숨었어요', desc: 'AI 여섯과 사람 한 명의 답을 보고, 몇 번이 친구인지 찾아보세요.', og: { name: 'friend', text: '이 중에 네 친구가 숨어 있다. 몇 번일까?', me: 9 },
   main: r => `<main><div class="wrap head"><h1>몇 번이 친구일까요?</h1></div>${lineup(-1)}<div class="wrap board" id="board"><p class="say" id="status" aria-live="polite"></p><p class="sub">친구가 보낸 주소로 열면 문제가 나와요.</p><div class="acts"><a class="btn go" href="${r}index.html">나도 숨어 보기</a></div></div></main>` })
 page({ file: 'how.html', title: '온리미 규칙', desc: '사람 한 명이 진짜 AI들 사이에 숨는 게임의 규칙과, AI들이 의심하는 방법.', og: { name: 'how', text: '사람 한 명 대 AI 여섯', me: 0 }, play: false,
@@ -173,7 +183,12 @@ for (const f of CODE.filter(f => /^\w+\.js$/.test(f))) await writeFile(path.join
 for (const [from, to] of [['fonts/OFL-Gugi.txt', 'OFL-Gugi.txt'], ['fonts/OFL-IBMPlexSansKR.txt', 'OFL-IBMPlexSansKR.txt'], ['PEERJS-LICENSE.txt', 'PEERJS-LICENSE.txt']]) await cp(path.join(root, 'assets', from), path.join(out, 'licenses', to))   // 글꼴과 연결 도구를 나눠 줄 때는 라이선스 글도 함께 둔다
 await writeFile(path.join(out, 'weeks', `rooms-${R.week}.json`), JSON.stringify({ week: R.week, models: R.models, ...(old ? { self: { q: S.questions, ago: old.pct } } : {}), prizes: P, puzzles: R.puzzles.map(({ lines, about, odd, ...p }) => p) }))
 for (const p of R.puzzles) if (p.lines) await writeFile(path.join(out, 'lines', p.slug + '.json'), JSON.stringify({ own: p.lines, about: p.about }))
-for (const f of await readdir(path.join(dir, 'weeks')).catch(() => [])) await cp(path.join(dir, 'weeks', f), path.join(out, 'weeks', f))
+for (const f of await readdir(path.join(dir, 'weeks')).catch(() => [])) {   // 지난 문제. 설명은 문제마다 따로 두어, 여는 문제 것만 받게 한다.
+  const w = JSON.parse(await readFile(path.join(dir, 'weeks', f), 'utf8')), at = path.join(out, 'lines', w.week)
+  await writeFile(path.join(out, 'weeks', f), JSON.stringify({ ...w, cats: undefined, puzzles: w.puzzles.map(({ lines, about, ...p }) => p) }))
+  if (w.puzzles.some(p => p.lines)) await mkdir(at, { recursive: true })
+  for (const p of w.puzzles) if (p.lines) await writeFile(path.join(at, p.slug + '.json'), JSON.stringify({ own: p.lines, about: p.about }))
+}
 if (film) for (const f of ['demo.mp4', 'demo.jpg']) await cp(path.join(root, 'assets', f), path.join(out, f))
 await writeFile(path.join(out, '.nojekyll'), '')
 await writeFile(path.join(out, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`)

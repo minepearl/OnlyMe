@@ -3,7 +3,7 @@
 //   바로  : PeerJS의 무료 공개 서버로 서로를 찾은 뒤, WebRTC로 기기끼리 바로 주고받는다.
 //   돌아서: 폰은 LTE이고 컴퓨터는 와이파이일 때처럼 바로 못 이으면, 누구나 쓰는 공개 MQTT 서버를 지나간다. 내용은 잠가서(AES-GCM) 보낸다.
 // 어느 길로 가든 말마다 번호를 붙이고 받았다는 답을 기다리므로, 길이 바뀌거나 휴대폰이 잠깐 잠들어도 빠지거나 겹치지 않는다.
-const ID = 'onlyme-gr27-', LOST = 60000, ONLY = new URLSearchParams(location.search).get('road')   // 주소에 road=far가 있으면 돌아가는 길만 쓴다 (시험용)
+const ID = 'onlyme-gr27-', LOST = 60000, QUIET = 13000, ONLY = new URLSearchParams(location.search).get('road')   // 주소에 road=far가 있으면 돌아가는 길만 쓴다 (시험용)
 export const MOST = 4
 const script = src => new Promise((ok, no) => { if (window.Peer) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('load')); document.head.append(s) })
 const local = () => { try { return JSON.parse(document.body.dataset.broker || '{}') } catch { return {} } }, options = () => { const { posts, ...o } = local(); return o }   // 시험할 때만 다른 서버를 쓴다
@@ -49,8 +49,9 @@ function detour(id, key, side, hear, ready) {
 
 // ── 줄 ── 두 사람 사이의 말. n은 번호, a는 '여기까지 받았다', q는 '듣고 있니', bye는 '나간다'.
 // near는 바로 이어졌을 때만 있는 길이고, far는 그 길이 없을 때 여는 돌아가는 길이다. 창끼리 이은 줄에는 near만 있다.
-function line(hear, lost, id, key, side) {
-  const out = new Map(), held = new Map(), born = Date.now(); let near = null, sent = 0, got = 0, owe = false, dead = false, heard = false, last = born, tick = born, said = born, direct = born, away = 0
+// hush(true)는 친구 화면이 13초 동안 조용할 때, hush(false)는 다시 들릴 때 부른다. 60초(LOST)가 지나면 나간 것으로 친다.
+function line(hear, lost, id, key, side, hush = () => {}) {
+  const out = new Map(), held = new Map(), born = Date.now(); let near = null, sent = 0, got = 0, owe = false, dead = false, heard = false, last = born, tick = born, said = born, direct = born, away = 0, mute = false
   const far = key ? detour(id, key, side, p => take(p), () => out.size ? flush() : put({ q: 1 }, true)) : null, flush = () => { for (const x of out.values()) put(x.p, true) }
   const put = (p, both) => { p.a = got; owe = false; said = Date.now(); if (near) try { near.send(p) } catch {} if (!near || both) far?.send(p, both) }
   const send = d => { if (dead) return; const p = { n: ++sent, d }; out.set(sent, { p, t: Date.now() }); put(p) }
@@ -60,6 +61,7 @@ function line(hear, lost, id, key, side) {
   const take = (p, road) => {
     if (dead || !p || typeof p !== 'object') return
     last = Date.now(); if (road && road === near) direct = last
+    if (mute) hush(mute = false)
     if (!heard) { heard = true; flush() }                                                  // 친구가 이제 막 들리면 그동안 못 들은 말을 바로 다시 보낸다
     if (p.bye) return end()
     for (const n of out.keys()) if (n <= p.a) out.delete(n)
@@ -70,6 +72,7 @@ function line(hear, lost, id, key, side) {
   const clock = setInterval(() => {
     const now = Date.now(); if (now - tick > 12000) last = direct = now; tick = now        // 내 화면이 잠들었다 깼으면 친구가 나간 것으로 세지 않는다
     if (now - last > LOST && (got || side === 'h')) return end()
+    if (!mute && got && now - last > QUIET) hush(mute = true)
     if (near?.shaky && now - direct > 11000) drop()                                       // 소리 없이 끊긴 길은 버리고 돌아서 간다
     if (!near) { if (now - born > 800) far?.open() } else if (now - near.since > 20000) far?.close()   // 바로 이어져서 잘 가면 돌아가는 길은 닫아 둔다
     const late = [...out.values()].filter(x => now - x.t > 2500).slice(0, 30), pace = near ? 4000 : 8000
@@ -149,8 +152,8 @@ export async function hostRoom(base, me, ready, tries = 4) {
       gone(); if (!guests.has(g)) return
       g.gone = true; if (!playing || !g.seat) { guests.delete(g); return tell() }
       if (!crew().some(x => x.seat)) return net.die()                                   // 혼자 남았다
-      pass('left', 0, g.seat); net.onleft?.(g.seat); for (const k of net.pending(g.seat)) fill(k, g.seat)
-    }, id, key, 'h')
+      net.onquiet?.(g.seat, false); pass('left', 0, g.seat); net.onleft?.(g.seat); for (const k of net.pending(g.seat)) fill(k, g.seat)
+    }, id, key, 'h', on => { if (!playing || !g.seat || g.gone) return; net.onquiet?.(g.seat, on); pass('quiet', g.seat, on) })
   }
   const find = (id, key) => { if (!lines.has(id) && !over.has(id) && lines.size < 20) lines.set(id, enter(id, key, () => { lines.delete(id); over.add(id) })); return lines.get(id) }
   // 판 중간에 나간 사람의 차례는 방장 화면의 컴퓨터가 대신 정해서 모두에게 알린다.
@@ -189,10 +192,11 @@ export async function joinRoom(base, c, me, tell = () => {}) {
     l = line(({ k, s, v }) => {
       if (k === 'old' || k === 'full' || k === 'busy') { no(bad(k)); return l.close() }
       if (k === 'crew') { net.crew = v; net.onpeople?.(v.names); return ok(net) }
-      if (k === 'left') return net.onleft?.(v)
+      if (k === 'quiet') return net.onquiet?.(s, v)
+      if (k === 'left') { net.onquiet?.(v, false); return net.onleft?.(v) }
       if (k === 'start') net.seat = v.seat
       net.take(k, s, v)
-    }, () => { no(bad('slow')); net.die(); setTimeout(close, 400) }, id, road ? null : key, 'g'); if (road) l.road(road)
+    }, () => { no(bad('slow')); net.die(); setTimeout(close, 400) }, id, road ? null : key, 'g', on => net.onquiet?.(0, on)); if (road) l.road(road)
     net.send = (k, v) => l.send({ k, v }); net.close = () => l.close(); l.stop = e => { no(e); l.close() }
     l.send({ k: 'hello', v: { mark: me.mark, name: me.name } })
   })
