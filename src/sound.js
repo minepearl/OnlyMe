@@ -21,6 +21,9 @@ export const talk = (look = -1, n = 5) => { const f = NOTE[look] ?? 260; for (le
 export const post = () => { tone(988, 0, .08, { type: 'sine', vol: .09 }); tone(1319, .09, .16, { type: 'sine', vol: .09 }) }
 export const vote = n => tone(196 * 1.06 ** Math.min(n, 12), 0, .1, { type: 'triangle', vol: .16 })
 export const drop = () => { tone(620, .45, .55, { type: 'sawtooth', vol: .06, to: 70 }); tone(60, 1.02, .22, { type: 'sine', vol: .3, to: 35 }) }
-export const win = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .11, i === 3 ? .5 : .14, { type: 'triangle', vol: .12 }))
-export const lose = () => [392, 370, 349, 262].forEach((f, i) => tone(f, i * .17, i === 3 ? .6 : .18, { type: 'triangle', vol: .12 }))
+// 소리를 못 듣거나 꺼 둔 사람에게는 진동으로도 알린다. 안드로이드만 되고, 움직임을 줄여 둔 기기에서는 떨지 않는다.
+const buzz = p => { if (!matchMedia('(prefers-reduced-motion:reduce)').matches) navigator.userActivation?.hasBeenActive && navigator.vibrate?.(p) }
+export const called = () => buzz(40)
+export const win = () => { buzz([30, 60, 30]); [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .11, i === 3 ? .5 : .14, { type: 'triangle', vol: .12 })) }
+export const lose = () => { buzz([80, 80, 160]); [392, 370, 349, 262].forEach((f, i) => tone(f, i * .17, i === 3 ? .6 : .18, { type: 'triangle', vol: .12 })) }
 export const back = () => { tone(294, 0, .3, { type: 'sine', vol: .12, to: 440 }); tone(440, .28, .5, { type: 'sine', vol: .1, to: 294 }) }

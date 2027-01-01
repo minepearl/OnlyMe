@@ -54,27 +54,41 @@ npm test                  # 규칙 시험과, 가짜 API 서버로 받기부터 
 
 | 390x844에서 위부터 | 높이 | 보이는 것 |
 |---|---|---|
-| 54px | 38px | 큰 제목 "여기서 사람은 나뿐" |
+| 52px | 40px | 큰 제목 "여기서 사람은 나뿐" |
 | 96px | 51px | 하는 일 두 줄 |
 | 159px | 124px | 줄 선 일곱 명. 파란 번호가 나 |
-| 379px | 30px | 오늘의 첫 질문 |
-| 483px | 178px | 이름 다섯 개, 두 칸씩, 높이 54px |
-| 718px | 54px | '이 답으로 숨기' 단추 |
+| 383px | 32px | 오늘의 첫 질문 |
+| 490px | 184px | 이름 다섯 개, 두 칸씩, 높이 56px |
+| 731px | 56px | '이 답으로 숨기' 단추 |
 
-- **글자**: 제목과 번호는 간판 글씨 Gugi, 읽는 글은 IBM Plex Sans KR. 크기는 14, 15, 17, 19, 22px와 큰 제목 31px뿐입니다.
-- **여백**: 4, 8, 12, 18, 28, 44px 여섯 값. 가까운 이야기일수록 좁습니다.
+- **글자**: 제목과 번호는 간판 글씨 Gugi, 읽는 글은 IBM Plex Sans KR. 크기는 15, 17, 20, 24, 32px 다섯 가지, 굵기는 400과 600뿐입니다. rem이라 브라우저 글자를 200%로 키워도 넘치지 않습니다.
+- **여백**: 4, 8, 12, 16, 24, 48px 여섯 값. 가까운 이야기일수록 좁습니다.
 - **색**: 파랑은 '나'와 오늘, 초록은 친구, 살구색은 AI가 서는 벽. 나머지는 먹색과 흰색입니다. 그림자, 색 번짐, 이모지 아이콘은 없고 구역은 먹색 줄로 나눕니다.
 
-[`test/phone.py`](test/phone.py)가 실제 크롬으로 한 라운드를 해 보고 잽니다. 320x568부터 1280x800까지 여섯 크기에서 옆으로 넘친 폭 0px, 단추 높이 44px 이상, 글자 대비 6.3:1 이상이고 첫 화면에 단추가 보입니다 ([잰 값](docs/phone.md)). 아래는 [`src/phone.css`](src/phone.css)의 일부입니다.
+[`test/phone.py`](test/phone.py)가 실제 크롬으로 한 라운드를 해 보고 잽니다. 320x568부터 1280x800까지 여섯 크기에서 옆으로 넘친 폭 0px, 단추 높이 48px 이상, 글자 대비 7:1 이상이고 첫 화면에 단추가 보입니다 ([잰 값](docs/phone.md)). 아래는 [`src/phone.css`](src/phone.css)의 일부입니다.
 
 ```css
 @media (max-width: 600px) {
   .words { grid-template-columns: 1fr 1fr; gap: var(--g8); margin-top: var(--g12) }
-  .words button { min-height: 54px; padding: var(--g8); font-size: var(--t17) }
-  .dock { margin: var(--g12) calc(var(--g18) * -1) 0; padding: var(--g8) var(--g18) calc(var(--g8) + env(safe-area-inset-bottom)); border-top: 2px solid var(--ink) }
-  .dock button { width: 100%; min-height: 54px; font-size: var(--t19) }
+  .words button { min-height: 56px; padding: var(--g8); font-size: var(--t17) }
+  .dock { margin: var(--g12) calc(var(--g16) * -1) 0; padding: var(--g8) var(--g16) calc(var(--g8) + env(safe-area-inset-bottom)); border-top: 2px solid var(--ink) }
+  .dock button { width: 100%; min-height: 56px; font-size: var(--t20) }
 }
 ```
+
+### 공식 디자인 문서와 견주기
+
+누르는 자리, 글자 대비, 여백처럼 숫자로 된 기준만 여섯 회사의 공식 문서에서 골라, 회사마다 다르면 가장 엄한 쪽에 맞췄습니다. 생김새는 가져오지 않았습니다.
+
+| 기준 | 따른 문서 | 온리미 |
+|---|---|---|
+| 누르는 자리 48px, 사이 8px | Google Material 3 | 가장 작은 것이 48px |
+| 글자 대비 7:1 | Ant Design | 가장 약한 글자가 7.2:1 |
+| 글자 200%, 폭 320px에서 안 넘침 | Apple, Microsoft Fluent 2 | 넘침 0px |
+| 여백 눈금 | IBM Carbon, Atlassian | 4, 8, 12, 16, 24, 48px |
+| 시간 제한을 끌 수 있게 | Apple | 막대 옆 '시간 멈추기' |
+
+기준 열세 가지와 잰 값, 문서 주소는 [docs/design.md](docs/design.md)에 있고 [`test/design.py`](test/design.py)가 다시 잽니다.
 
 ## 비었을 때, 느릴 때, 오류가 났을 때
 

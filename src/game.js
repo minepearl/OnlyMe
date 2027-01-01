@@ -117,14 +117,19 @@ const welcome = () => G.fresh && el('div', { className: 'back' }, head(G.fresh.b
 
 // ── 1. 답 고르기 ──
 let timer
+// 시간 막대. 혼자 할 때는 멈출 수 있고, 멈춰 두면 다음 판에도 재지 않는다. 친구 방에서는 모두 같은 시간을 쓴다.
 function countdown(seconds, done) {
-  clearInterval(timer)
-  const bar = el('div'), t0 = performance.now()
-  timer = setInterval(() => {
-    const left = Math.max(0, 1 - (performance.now() - t0) / 1000 / seconds); bar.style.transform = `scaleX(${left})`
-    if (!left) { clearInterval(timer); done() }
-  }, 100)
-  return el('div', { className: 'clock', 'aria-hidden': 'true' }, bar)
+  const box = el('div', { className: 'time' }), slow = () => !G.net && store.get().slow
+  const run = () => {
+    clearInterval(timer); const bar = el('div'), t0 = performance.now(), off = slow()
+    if (!off) timer = setInterval(() => {
+      const left = Math.max(0, 1 - (performance.now() - t0) / 1000 / seconds); bar.style.transform = `scaleX(${left})`
+      if (!left) { clearInterval(timer); done() }
+    }, 100)
+    box.replaceChildren(el('div', { className: 'clock', 'aria-hidden': 'true' }, bar), ...(G.net ? [] : [el('button', { type: 'button', className: 'plain', on: () => { store.set({ slow: !off }); run(); $('.plain', box).focus() } }, off ? `${seconds}초 재기` : '시간 멈추기')]))
+    box.classList.toggle('off', !!off)
+  }
+  run(); return box
 }
 function pickWords(seconds, opening, ok = answered) {
   const time = el('div'), start = () => { document.body.classList.add('playing'); time.replaceChildren(countdown(seconds, () => { while (pick.length < 3) pick.push(G.view.find(w => !pick.includes(w))); ok(pick, true) })) }
@@ -211,6 +216,7 @@ async function grill(m, who) {
   const foes = G.votes.filter(v => v.to === who).sort((a, b) => b.score.get(who) - a.score.get(who)).map(v => v.from)
   if (!foes.length) return null
   const w = strange(foes[0], who, G.ans, G.r), list = excuses(w, who, G.r)
+  if (who.me) fx.called()
   await m.say(foes[0], charge(foes[0], who, w), null, 'm')
   if (foes[1]) { const same = G.ans[who.id].filter((x, i) => G.ans[foes[1].id][i] === x).length; await m.say(foes[1], same === 3 ? voice(foes[1]).same(who.no) : voice(foes[1]).few(who.no, same)) }
   return { who, w, list, foe: foes[0], gone: left(who, w) }
@@ -377,7 +383,7 @@ async function judge({ target, secret, w, kind }, vote) {
     : out.length > 1 ? `진짜 AI ${out.length}명이 쫓겨났어요` : `${first.no}번 ${i_ga(first.name)} 쫓겨났어요`
   sub.textContent = tied + (caught ? `상자가 벗겨졌어요. ${slip(G.me)}` : last ? `마지막으로 ${i_ga(out.map(p => p.name).join(', '))} 대신 쫓겨났어요. 사람인 걸 끝까지 아무도 몰랐어요.` : '진짜 AI가 사람으로 몰렸어요. 당신은 살아남았습니다.')
   tail.append(...[!caught && farewell(first, before), tale, caught || last ? end(caught) : el('div', { className: 'acts' }, el('button', { type: 'button', className: 'go', on: () => next() }, '다음 라운드')),
-    el('h3', { style: 'margin-top:28px' }, '이번 라운드의 답'), answers(chip, before), cite(G.q.slug)].filter(Boolean))
+    el('h3', { style: 'margin-top:24px' }, '이번 라운드의 답'), answers(chip, before), cite(G.q.slug)].filter(Boolean))
   h2.focus({ preventScroll: true })
 }
 
@@ -449,7 +455,7 @@ function friend(mine) {
       el('div', { className: 'acts' }, B.preview ? el('button', { type: 'button', className: 'go', on: () => room({}) }, '나도 숨어 보기') : el('a', { className: 'btn go', href: B.home }, '나도 숨어 보기'), el('button', { type: 'button', on: () => send(hit ? 'AI 여섯 사이에서 너 찾았다.' : `못 찾았어. ${i_ga(p.name)} 너인 줄 알았어.`, new URL(B.home, location.href).href, say) }, '친구에게 알리기')), say); top()
   }
   show(el('h2', {}, `이 ${hidden.length}명 중에 친구가 숨어 있어요`), el('p', { className: 'sub' }, `나머지는 진짜 AI예요. 모두 로봇 가면을 썼어요. 답 ${set.length}개를 보고 사람 같은 번호를 누르세요.`),
-    set.map(({ p, pick }) => { G = { players: hidden, q: p, ans: Object.fromEntries(hidden.map(x => [x.id, x.friend ? pick : p.a[x.i]])) }; return el('div', { style: 'margin-top:26px' }, el('h3', {}, p.text), answers(x => el('button', { type: 'button', 'aria-label': `${x.no}번이 친구`, on: () => guess(x) }, x.no))) }), cite(set[0].p.slug))
+    set.map(({ p, pick }) => { G = { players: hidden, q: p, ans: Object.fromEntries(hidden.map(x => [x.id, x.friend ? pick : p.a[x.i]])) }; return el('div', { style: 'margin-top:24px' }, el('h3', {}, p.text), answers(x => el('button', { type: 'button', 'aria-label': `${x.no}번이 친구`, on: () => guess(x) }, x.no))) }), cite(set[0].p.slug))
 }
 
 // ── 친구 방: 네 명까지 함께 숨는다 ──
@@ -574,7 +580,7 @@ async function duo(net, { seat, names, seed, game }) {
     sub.textContent = tied + (p.me ? `${slip(p)} ${many ? `커피 ${n - 1}잔은 당신이 사세요.` : `${mate} 님 혼자 살아남았어요. 커피는 당신이 사세요.`}` : p.human ? `${slip(p)} ${many ? `커피는 ${p.name} 님이 사요.` : '당신이 이겼어요. 커피 얻어 마실 차례예요.'}` : last ? 'AI들은 끝내 몰랐어요. 공동 승리예요.' : `${everyone} 살아남았어요.`)
     if (over && !(last && !p.human)) setTimeout(p.me ? fx.lose : fx.win, 1500)
     tail.append(...[(stab || hurt) && el('p', { className: 'stab' }, !many && stab && hurt ? '둘이 서로에게 투표했어요!' : `${stab ? `${stab} 님이 당신에게 투표했어요!` : ''}${stab && hurt ? ' ' : ''}${hurt ? `당신은 ${hurt} 님에게 투표했어요.` : ''}`), !over && go, over && el('div', { className: 'bbs' }, el('h4', {}, '익명 글, 글쓴이 공개'), el('ul', {}, G.posts.map(p => el('li', { className: p.by.human && p.target.human ? 'hot' : '' }, el('p', {}, p.text), el('small', {}, `${p.round}라운드, 글쓴이 `, el('b', {}, p.by.me ? '나' : p.by.name)))))), over && certificate(!!p.me, p.human), over && p.human && shop({ prizes: D.prizes, role: p.me ? 'lost' : 'won', week: day(D.week), source: genrank, send, home: new URL(B.home, location.href).href }), !p.human && farewell(p, before),
-      el('h3', { style: 'margin-top:28px' }, '이번 라운드의 답'), answers(chip, before), cite(G.q.slug)].filter(Boolean)); h2.focus({ preventScroll: true })
+      el('h3', { style: 'margin-top:24px' }, '이번 라운드의 답'), answers(chip, before), cite(G.q.slug)].filter(Boolean)); h2.focus({ preventScroll: true })
     if (over) { G.result = p.me ? 'lose' : p.human ? 'win' : 'both'; return }
     const led = Promise.race(G.mates.map(q => net.wait(key('next'), q.seat).then(() => q)))   // 먼저 누른 쪽을 따라간다
     await Promise.race([led.then(q => new Promise(ok => { onward.textContent = `${q.name} 님이 다음 라운드로 넘겼어요`; setTimeout(ok, 2500) })), new Promise(ok => onward.addEventListener('click', () => { net.send(key('next'), 1); ok() }))])

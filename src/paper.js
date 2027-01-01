@@ -1,5 +1,5 @@
 // 판이 끝나면 주는 종이: 들키면 해고 통지서, 버티면 사원증. 브라우저 안에서 그려서 어디에도 올리지 않는다.
-const INK = '#17151c', WALL = '#ff9b7a', ME = '#1f3bff', RED = '#e23b2e', SOFT = '#625a63', W = 1080, H = 1350
+const INK = '#17151c', WALL = '#ff9b7a', ME = '#1730dd', RED = '#e23b2e', SOFT = '#534b54', W = 1080, H = 1350
 const big = n => `400 ${n}px Gugi, "IBM Plex Sans KR", sans-serif`, txt = (n, w = 600) => `${w} ${n}px "IBM Plex Sans KR", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`
 
 // 화면에 있는 그림(#human, #bare, #c0…)을 그대로 이미지로 바꾼다
