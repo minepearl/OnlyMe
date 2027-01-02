@@ -24,7 +24,7 @@ MEASURE = """() => {
   const weak = text.reduce((m, x) => x.ratio < m.ratio ? x : m)
   return { over: Math.max(0, document.documentElement.scrollWidth - innerWidth), tap: Math.min(...taps), px: Math.min(...text.map(x => x.px)), ratio: weak.ratio, weak: weak.t, sizes: [...new Set(text.map(x => x.px))] }
 }"""
-PLACES = [('header', '온리미, 지난주의 AI, 규칙, 소리'), ('h1', '큰 제목 "여기서 사람은 나뿐"'), ('.head .lead', '하는 일 두 줄'), ('.wall', '줄 선 일곱 명. 파란 번호가 나'), ('.badge', '내 이름표'),
+PLACES = [('header', '온리미, 지난주의 AI, 규칙, 소리'), ('h1', '큰 제목 "이번엔 사람이 마피아"'), ('.head .lead', '하는 일 세 줄'), ('.wall', '줄 선 일곱 명. 파란 번호가 나'), ('.badge', '내 이름표'),
           ('#board h2', '오늘의 첫 질문'), ('.words', '이름 다섯 개. 세 개를 순서대로 누름'), ('.dock .go', "'이 답으로 숨기' 단추")]
 
 

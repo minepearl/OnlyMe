@@ -4,8 +4,8 @@ export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<':
 
 // og: name은 그림 파일 이름(og/이름.png), text는 그림에 적는 글, me는 그림에서 상자를 쓴 자리
 export const PAGE = {
-  home: () => ({ file: 'index.html', title: '온리미: 진짜 AI들 사이에 숨는 게임', og: { name: 'index', text: '여기서 사람은 나뿐' },
-    desc: '여기서 사람은 나뿐. ChatGPT, Claude, Gemini 같은 진짜 AI 여섯 사이에 숨으세요. AI처럼 답하면 살아남고, 사람 티가 나면 쫓겨나요.' }),
+  home: () => ({ file: 'index.html', title: '온리미: 사람이 마피아, 진짜 AI 여섯이 시민인 게임', og: { name: 'index', text: '이번엔 사람이 마피아' },
+    desc: 'AI 여섯이 투표로 사람을 쫓아내요. 딴 AI를 사람으로 몰아서 살아남으세요. 답과 말투는 ChatGPT, Claude, Gemini가 이번 주에 실제로 한 답변이에요.' }),
   // 질문마다: q/gaming-pc-best-general.html
   question: q => ({ file: `q/${q.slug}.html`, title: `${q.text} AI 여섯의 답, 그리고 사람으로 몰린 AI`, og: { name: 'q-' + q.slug, text: q.text, me: q.slug.length % 7 },
     desc: `"${q.text}"에 AI들이 ${q.words.join(', ')} 가운데 무엇을 먼저 말했을까요? AI들 사이에 숨어서 맞혀 보세요.` }),

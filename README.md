@@ -1,10 +1,18 @@
 # 온리미
 
-여기서 사람은 나뿐. **진짜 AI 여섯 사이에 상자를 쓴 사람이 숨는 추리 게임**입니다.
+이번엔 사람이 마피아. **진짜 AI 여섯이 투표로 사람을 쫓아내고, 사람은 딴 AI를 사람으로 몰아서 살아남는 게임**입니다.
 
 **[바로 하기](https://minepearl.github.io/OnlyMe/)** | [1분 영상](https://minepearl.github.io/OnlyMe/demo.mp4) | GenRank.com 개발·영상 공모전 2027 개발 트랙
 
-단톡방에서 커피 내기할 거리를 찾는 친구들이 점심을 먹고 엽니다. 설치와 가입이 없고 한 판에 5분쯤 걸립니다. AI처럼 답하면 사원증, 사람 티가 나면 해고 통지서를 받습니다. 꼴찌가 커피를 삽니다. 방 코드로 네 명까지 같은 판에 함께 숨을 수도 있습니다.
+점심을 먹고 단톡방에서 커피 내기할 거리를 찾는 친구들이 엽니다. 설치와 가입이 없고 한 판에 5분쯤 걸립니다.
+
+1. **답 내기.** 질문에 AI가 먼저 말했을 이름 세 개를 고릅니다. 상대의 답은 GenRank.com이 이번 주에 받은 진짜 답입니다.
+2. **추궁받기.** AI끼리도 누가 어떤 AI인지 모릅니다. 번호와 답만 보고, 혼자 튀는 쪽을 사람으로 의심해 따집니다. 진짜 AI가 했던 설명을 골라 둘러댑니다.
+3. **몰아가기.** 죄 없는 AI의 수상한 답을 대놓고, 또는 익명으로 찔러 표를 떠넘깁니다.
+4. **투표.** 표를 가장 많이 받은 쪽이 쫓겨납니다. 내가 아니면 죄 없는 진짜 AI가 해고됩니다.
+5. **보충.** 3라운드에 인원이 너무 빠져서 AI를 한 명 더 부릅니다. 사실은 지난주의 AI인데 다른 AI들은 몰라서, 속으로 "설마 사람인가?" 합니다.
+
+버티면 사원증, 들키면 해고 통지서를 받고, 그 결과를 단톡방에 넘겨 꼴찌가 커피를 삽니다. 방 코드로 네 명까지 같은 판에 함께 숨을 수도 있습니다.
 
 ## 쓴 GenRank.com API (v2, 모두 GET)
 
@@ -16,7 +24,7 @@
 | `/categories` | 카테고리 이름, 뺄 분야 고르기 |
 | `/categories/{key}/questions` | 질문 목록 |
 | `/questions/results?slugs=` | 이번 주 AI 답변 원문: 문제, 말투, 벌칙 가게 |
-| `/questions/{slug}/results?week=` | 지난 3주 답변: 3라운드에 복직하는 지난주의 AI |
+| `/questions/{slug}/results?week=` | 지난 3주 답변: 3라운드에 보충으로 오는 지난주의 AI |
 | `/entities/{id}` | 이름의 다른 표기 (Gabia, 가비아) |
 
 응답은 주차별로 `.cache/`에 저장해 같은 주에는 다시 부르지 않습니다. 새 주는 [`.github/workflows/weekly.yml`](.github/workflows/weekly.yml)이 확인하고, 측정이 끝났으면 다시 받아 문제와 쪽을 새로 만듭니다.
@@ -54,12 +62,12 @@ npm test                  # 규칙 시험과, 가짜 API 서버로 받기부터 
 
 | 390x844에서 위부터 | 높이 | 보이는 것 |
 |---|---|---|
-| 52px | 40px | 큰 제목 "여기서 사람은 나뿐" |
-| 96px | 51px | 하는 일 두 줄 |
-| 159px | 124px | 줄 선 일곱 명. 파란 번호가 나 |
-| 383px | 32px | 오늘의 첫 질문 |
-| 490px | 184px | 이름 다섯 개, 두 칸씩, 높이 56px |
-| 731px | 56px | '이 답으로 숨기' 단추 |
+| 52px | 40px | 큰 제목 "이번엔 사람이 마피아" |
+| 96px | 77px | 하는 일 세 줄 |
+| 185px | 124px | 줄 선 일곱 명. 파란 번호가 나 |
+| 409px | 32px | 오늘의 첫 질문 |
+| 515px | 184px | 이름 다섯 개, 두 칸씩, 높이 56px |
+| 757px | 56px | '이 답으로 숨기' 단추 |
 
 - **글자**: 제목과 번호는 간판 글씨 Gugi, 읽는 글은 IBM Plex Sans KR. 크기는 15, 17, 20, 24, 32px 다섯 가지, 굵기는 400과 600뿐입니다. rem이라 브라우저 글자를 200%로 키워도 넘치지 않습니다.
 - **여백**: 4, 8, 12, 16, 24, 48px 여섯 값. 가까운 이야기일수록 좁습니다.
@@ -102,13 +110,29 @@ npm test                  # 규칙 시험과, 가짜 API 서버로 받기부터 
 | API 실패로 한 주가 밀림 | "새 답변을 아직 받지 못해 …의 문제로 놀고 있어요" |
 | 친구 화면이 조용함 | "○○ 님 화면이 조용해요. 1분까지 기다려요" |
 
-코드는 [`src/states.js`](src/states.js)에 모여 있고, 게임 파일 안내만 첫 HTML에 있습니다.
+느림, 실패, 빈 결과를 다루는 코드는 [`src/states.js`](src/states.js) 한 파일에 있고, [`src/game.js`](src/game.js)가 문제를 받을 때와 방을 열 때 부릅니다. 게임 파일이 안 올 때의 안내만 첫 HTML에 있습니다. 아래가 그 코드 그대로입니다.
 
 ```js
+export async function receive(url) {
+  const stop = new AbortController(), timers = [
+    setTimeout(() => say('문제를 가져오고 있어요.'), 700),
+    setTimeout(() => say('인터넷이 느린가 봐요. 조금만 더 기다려 주세요.'), 5000),
+    setTimeout(() => stop.abort(), 15000)]
+  try {
+    const res = await fetch(url, { signal: stop.signal })
+    if (!res.ok) throw Object.assign(new Error('http'), { status: res.status })
+    const data = await res.json(); say(''); return data
+  } finally { timers.forEach(clearTimeout) }
+}
+
 export const failed = (error, again) => say(
   navigator.onLine === false ? '인터넷이 끊겨 있어요. 연결한 뒤 다시 눌러 주세요.'
     : error?.name === 'AbortError' ? '15초를 기다렸는데 문제가 오지 않았어요.'
       : '문제를 가져오지 못했어요.', '다시 가져오기', again)
+
+export const empty = (anyPuzzle, playAll) => anyPuzzle
+  ? [el('h2', {}, '이 조건에 맞는 문제가 이번 주에는 없어요'), el('p', { className: 'sub' }, '주제를 전부로 바꾸거나 AI 수를 줄이면 할 수 있어요.'), el('div', { className: 'acts' }, el('button', { type: 'button', className: 'go', on: playAll }, '전체 문제로 하기'))]
+  : [el('h2', {}, '이번 주 문제가 아직 없어요'), el('p', { className: 'sub' }, '새 문제는 매주 월요일에 올라와요.')]
 ```
 
 ![느릴 때, 서버 오류, 인터넷 끊김, 빈 결과, 게임 파일을 못 받음](docs/states.jpg)
@@ -149,12 +173,16 @@ export const failed = (error, again) => say(
 2. **꼴찌가 사러 가기** (`src/next.js`, `lib/prize.mjs`): AI 여섯이 먼저 말한 커피, 치킨, 편의점을 골라 지도로 엽니다.
 3. **내일 다시 오기** (`src/today.js`): 밤 12시에 새 방이 열립니다. 내일 첫 문제를 미리 보여 주고, 연속으로 버티면 정직원에서 사장까지 승진합니다. 평일 점심 알림을 캘린더에 넣을 수 있습니다.
 
-## 이 데이터가 아니면 몰랐을 것: AI는 지난주 자기도 못 알아본다
+## 이 데이터가 아니면 몰랐을 것: AI가 지난주의 자기를 사람으로 찍는다
 
-같은 질문을 한 주 뒤에 다시 하면 답의 30%(265번 중 79번)가 첫 이름부터 다릅니다. 같은 주의 다른 AI와는 37%(705번 중 263번)가 다릅니다. 세 주 전과 견줘도 25%라, 시간이 지나 바뀐 게 아니라 물을 때마다 흔들리는 것입니다 (2026년 12월 27일 주, 게임 문제 47개). 그래서 3라운드에 '지난주의 AI'가 실제 지난주 답을 들고 복직해, 이번 주의 자기에게 사람이냐고 의심받습니다. 바뀐 답은 [self.html](https://minepearl.github.io/OnlyMe/self.html)에 원문 링크와 함께 있습니다.
+이번 주의 AI 여섯 사이에 지난주의 자기를 앉히고 게임 규칙대로 투표시켰습니다. 265번 중 18번은 AI가 지난주의 자기를 사람으로 찍었습니다. 가족에게 좋은 강아지를 물으면 지난주의 Gemini는 푸들, 이번 주의 Gemini는 골든 리트리버부터 말합니다.
+
+같은 질문을 한 주 뒤에 다시 하면 답의 30%(265번 중 79번)가 첫 이름부터 다릅니다. 같은 주의 다른 AI와는 37%(705번 중 263번)가 다릅니다. 세 주 전과 견줘도 25%라, 시간이 지나 바뀐 게 아니라 물을 때마다 흔들리는 것입니다 (2026년 12월 27일 주, 게임 문제 47개).
+
+그래서 3라운드에 '지난주의 AI'가 실제 지난주 답을 들고 보충으로 들어옵니다. AI들은 서로 누가 누군지 모르니 자기를 만나도 못 알아봅니다. 열여덟 번의 답은 모두 [self.html](https://minepearl.github.io/OnlyMe/self.html)에 원문 링크와 함께 있고, 세는 코드는 [`lib/self.mjs`](lib/self.mjs)입니다.
 
 ## 더 보기
 
 - [자세한 규칙, 친구 방, 데이터 처리, 배포](docs/details.md)
 - 아이디어, 규칙 방향, 시험: 출품자. 코드, 그림, 문구, 영상 편집: Claude(Anthropic)
-- 글꼴 Gugi, IBM Plex Sans KR (SIL OFL), 친구 방 연결 [PeerJS](https://peerjs.com) (MIT), 공유 그림 `@resvg/resvg-js` (MPL-2.0). 캐릭터는 새로 그렸고 각 회사와 관계없습니다.
+- 글꼴 Gugi, IBM Plex Sans KR (SIL OFL), 친구 방 연결 [PeerJS](https://peerjs.com) (MIT), 공유 그림 `@resvg/resvg-js` (MPL-2.0). 영상 목소리는 AI 음성 Supertonic 3 (OpenRAIL-M), 영상 자막은 Noto Sans CJK KR (SIL OFL). 캐릭터는 새로 그렸고 각 회사와 관계없습니다.

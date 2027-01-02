@@ -1,4 +1,6 @@
 import test from 'node:test'
+import { readdirSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import * as bet from '../src/bet.js'
 import { climb, light, lunchAlarm, rank, today } from '../src/today.js'
 import { countShops } from '../lib/prize.mjs'
@@ -170,3 +172,13 @@ test('승진: 연속으로 버틴 날에 맞는 직급과 조사', () => {
   assert.deepEqual(['주임', '대리', '과장', '이사', '서울'].map(bet.toward), ['주임으로', '대리로', '과장으로', '이사로', '서울로'])
 })
 test('점심 알림: 평일 12시 30분에 되풀이된다', () => { const s = lunchAlarm('https://x.test/', '2027-01-05'); assert.match(s, /DTSTART:20270105T123000\r\n/); assert.match(s, /BYDAY=MO,TU,WE,TH,FR/); assert.ok(s.split('\r\n').every(l => new TextEncoder().encode(l).length <= 75 || /^(DESCRIPTION|URL)/.test(l))) })
+test('브라우저로 나가는 코드에 문법 오류가 없다', () => {
+  const dir = new URL('../src/', import.meta.url), list = readdirSync(dir).filter(f => f.endsWith('.js')); assert.ok(list.length > 8)
+  for (const f of list) { const r = spawnSync(process.execPath, ['--check', f], { cwd: dir, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr) }
+})
+test('AI들은 서로 누가 누군지 몰라서, 속마음에서 이름 대신 번호로 부르고 사람인지 의심한다', () => {
+  for (const v of [PLAIN, ...VOICES]) {
+    for (const t of [v.doubtOff('가', '나'), v.doubtNear('가'), v.doubt(2)]) assert.match(t, /설마 사람/)
+    assert.match(v.doubt(2), /2번/); for (const t of [v.doubtOff('가', '나'), v.doubtNear('가'), v.doubtSame, v.fresh, v.doubt(2)]) assert.doesNotMatch(t, /지난주의 (나|저)|Claude|Gemini|ChatGPT|구글|네이버/)
+  }
+})

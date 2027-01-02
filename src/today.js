@@ -1,7 +1,7 @@
 // 오늘의 방. 날짜가 같으면 누구에게나 같은 문제와 같은 AI가 나온다. 매일 밤 12시(한국 시간)에 바뀐다.
 import { rng, shuffle } from './engine.js'
 
-export const BACK = 2   // 3라운드(0부터 세어 2)에 지난주의 AI가 돌아온다. 그 뒤 문제에는 지난주 답이 있어야 한다. 모자라면 섞은 그대로 쓴다.
+export const BACK = 2   // 3라운드(0부터 세어 2)에 지난주의 AI를 보충으로 부른다. 그 뒤 문제에는 지난주 답이 있어야 한다. 모자라면 섞은 그대로 쓴다.
 export function lay(list, n) {
   const back = list.filter(p => p.past?.[0]).slice(0, n - BACK)
   return back.length < n - BACK ? list.slice(0, n) : [...list.filter(p => !back.includes(p)).slice(0, BACK), ...back]

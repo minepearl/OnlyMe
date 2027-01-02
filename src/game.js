@@ -19,7 +19,7 @@ const store = {
 // 이번 주(측정 주) 혼자 한 판의 기록
 const weekly = () => { const w = store.get().week; return w?.id === D?.week && w.n ? `이번 주 ${w.n}판 중 ${w.win}판 살아남았어요.` : '' }
 const kst = (days = 0) => new Date(Date.now() + 9 * 36e5 + days * 864e5).toISOString().slice(0, 10)
-const shut = n => /(핑|탭|전)$/.test(n), i_ga = n => n + (shut(n) ? '이' : '가'), was_ = n => n + (shut(n) ? '이었어요' : '였어요')
+const shut = n => /(핑|탭|전)$/.test(n), i_ga = n => n + (shut(n) ? '이' : '가'), was_ = n => n + (shut(n) ? '이었어요' : '였어요'), is_ = n => n + (shut(n) ? '이에요' : '예요')
 const day = s => { const [, m, d] = s.split('-').map(Number); return `${m}월 ${d}일` }
 const genrank = slug => `https://www.genrank.com/ko-kr/q/${encodeURIComponent(slug)}`
 const cite = slug => el('p', { className: 'cite' }, '출처: ', el('a', { href: genrank(slug) }, 'GenRank.com에서 이 질문의 AI 답변 보기'), `, ${day(D.week)} 시작 주`)
@@ -104,7 +104,8 @@ function next(opening) {
   stand(G.players); if (G.net) return; pickWords(25, opening); if (!opening) top()
 }
 
-// 지난주의 AI가 돌아온다. 쫓겨난 빈자리에 앉고, 같은 질문에 지난주에 했던 답을 그대로 들고 온다.
+// 인원이 빠지면 보충 AI를 부른다. 지난주의 AI가 쫓겨난 빈자리에 앉고, 같은 질문에 지난주에 했던 답을 그대로 들고 온다.
+// 그게 지난주의 자기라는 걸 다른 AI들은 모른다.
 // 이번 주의 자기가 아직 남아 있고, 이번 문제에서 둘의 답이 가장 다른 AI를 고른다.
 function comeback() {
   const seat = G.players.findIndex(p => p.out && bot(p)), rest = G.puzzles.slice(G.at); if (seat < 0) return null
@@ -113,7 +114,7 @@ function comeback() {
   const twin = can[0].p, b = { name: `지난주의 ${twin.name}`, i: twin.i, week: 0, back: true, id: Math.max(...G.players.map(p => p.id)) + 1, no: G.players[seat].no }
   G.players[seat] = b; return { b, twin }
 }
-const welcome = () => G.fresh && el('div', { className: 'back' }, head(G.fresh.b), el('div', {}, el('h3', {}, `빈 ${G.fresh.b.no}번 자리에 ${i_ga(G.fresh.b.name)} 복직했어요`), el('p', { className: 'sub' }, '같은 질문에 지난주에 했던 답을 그대로 들고 왔어요. 이번 주의 자기를 만나면 어떻게 될까요?')))
+const welcome = () => G.fresh && el('div', { className: 'back' }, head(G.fresh.b), el('div', {}, el('h3', {}, '인원이 너무 빠져서 AI를 한 명 더 불렀어요'), el('p', { className: 'sub' }, `${G.fresh.b.no}번은 지난주에 했던 답을 들고 온 ${is_(G.fresh.b.name)}. 다른 AI들은 몰라요. 이번 주의 ${G.fresh.twin.name}도요.`)))
 
 // ── 1. 답 고르기 ──
 let timer
@@ -197,13 +198,13 @@ function table(late) {
   const sheet = answers(chip); sheet.classList.add('sheet')
   const update = () => {
     const h = heat(G.votes), n = h.get(G.me) ?? 0, by = G.votes.filter(v => v.to === G.me).map(v => `${v.from.no}번`); stand(G.players, { heat: h })
-    why.textContent = `AI도 증거는 없어요. 다른 답들과 가장 동떨어진 참가자를 의심할 뿐이에요.${by.length ? ` 지금 당신을 찍은 건 ${by.length > 6 ? `${by.length}명이에요.` : `${by.join(', ')}이에요.`}` : ''}`
+    why.textContent = `AI끼리도 누가 어떤 AI인지 몰라요. 번호와 답만 보고 가장 동떨어진 참가자를 의심해요.${by.length ? ` 지금 당신을 찍은 건 ${by.length > 6 ? `${by.length}명이에요.` : `${by.join(', ')}이에요.`}` : ''}`
     h2.textContent = G.net ? `의심하는 AI: 당신 ${n}명, ${G.mates.map(p => `${p.name} ${h.get(p) ?? 0}명`).join(', ')}` : n ? `AI ${n}명이 당신을 의심하고 있어요` : '지금은 아무도 당신을 의심하지 않아요'
   }
   let hurry; log.addEventListener('click', () => hurry?.())
   const wait = ms => calm ? null : new Promise(ok => { const t = setTimeout(ok, ms); hurry = () => { clearTimeout(t); ok() } })
   const follow = e => { const b = e.getBoundingClientRect(), over = b.bottom - innerHeight + 18, up = b.top - (lidded() ? $('.wall').offsetHeight + 14 : 90); if (over > 0 || up < 0) scrollBy({ top: over > 0 ? Math.min(over, up) : up, behavior: calm ? 'auto' : 'smooth' }) }
-  const spoke = new Set(), put = (p, text, from, mood) => { spoke.add(p); fx.talk(known(p) ? LOOK[p.i] : -1, Math.ceil(text.length / 6)); const li = el('div', { className: `talk${p.me ? ' me' : p.human ? ' mate' : ''}${from ? ' real' : ''}` }, el('b', { 'aria-label': p.me ? '나' : `${p.no}번 ${p.name}` }, head(p, mood), el('i', {}, p.no)), el('p', {}, !p.me && el('span', { className: 'by' }, p.name), text, from && el('small', {}, from))); log.append(li); follow(li) }
+  const spoke = new Set(), put = (p, text, from, mood, think) => { spoke.add(p); fx.talk(known(p) ? LOOK[p.i] : -1, Math.ceil(text.length / 6)); const li = el('div', { className: `talk${p.me ? ' me' : p.human ? ' mate' : ''}${from ? ' real' : ''}${think ? ' think' : ''}` }, el('b', { 'aria-label': p.me ? '나' : `${p.no}번 ${p.name}` }, head(p, mood), el('i', {}, p.no)), el('p', {}, !p.me && el('span', { className: 'by' }, p.name, think && ' 속마음'), text, from && el('small', {}, from))); log.append(li); follow(li) }
   const say = async (...a) => { await wait(950); put(...a) }
   const note = async t => { await wait(700); const e = el('p', { className: 'turn' }, t); log.append(e); follow(e) }
   const choose = (...kids) => { foot.style.minHeight = ''; foot.replaceChildren(...kids.filter(Boolean)); follow(foot) }
@@ -237,8 +238,8 @@ async function excused(m, { who, w, gone, foe }, x) {
   G.votes = excuse(G.votes, who, x.kind, x.other, G.r)
   if (x.kind === 'pass') await m.say(x.other, gone ? voice(x.other).dragLeft(head1(x.other)) : voice(x.other).drag(ord(nth(x.other, w))), null, 'm')
   else if (x.kind === 'right') {   // 맞는 말이라서가 아니라, 진짜 AI가 한 말과 똑같아서 한편으로 봐준다
-    const same = alive().find(p => bot(p) && p.week == null && p.i === x.i); if (same) await m.say(same, voice(same).echo)
-    if (same !== foe) await m.say(foe, voice(foe).ok(x.by))
+    const said = G.players.find(p => bot(p) && p.week == null && p.i === x.i), same = said && !said.out && said; if (same) await m.say(same, voice(same).echo)
+    if (same !== foe) await m.say(foe, voice(foe).ok(!said ? '다른 AI' : said.out ? `아까 나간 ${said.no}번` : `${said.no}번`))   // 누가 어떤 AI인지 모르므로 번호로 부른다
   } else { const v = voice(foe), bad = ['wrong', 'honest', 'silent'].includes(x.kind); await m.say(foe, { plain: () => v.so, wrong: () => v.lie(G.q.words[x.of]), honest: () => v.honest(gone), silent: () => v.quiet }[x.kind](), null, bad ? 'm' : '') }
   m.update(); await m.note(on() === was ? `${you(who)}을 의심하는 AI는 그대로 ${was}명이에요.` : `${you(who)}을 의심하는 AI가 ${was}명에서 ${on()}명이 됐어요.`)
 }
@@ -252,13 +253,16 @@ async function spat(m) {
   await m.wait(500); return rival
 }
 
-// 이번 주의 AI가 지난주의 자기를 만난다
+// 새로 온 AI를 보고 다들 속으로만 의심한다. 이번 주의 AI는 그게 지난주의 자기인 줄 모른다.
 async function reunion(m) {
   if (!G.fresh) return
   const { b, twin } = G.fresh; if (b.out || twin.out) return
-  const x = G.ans[twin.id], y = G.ans[b.id], w = i => G.q.words[i], v = voice(twin); fx.back()
-  await m.say(twin, x.join() === y.join() ? v.selfSame : x[0] === y[0] ? v.selfNear(w(x[0])) : v.selfOff(w(x[0]), w(y[0])), null, x.join() === y.join() ? '' : 'm'); await m.say(b, voice(b).selfBack)
-  if (D.self) { await m.wait(700); const e = el('p', { className: 'turn' }, `실제로 게임 문제 ${D.self.q}개를 한 주 뒤에 다시 물었더니, AI 답의 ${D.self.ago}%가 첫 이름부터 바뀌었어요. `, el('a', { href: `${B.base}self.html`, target: '_blank' }, '세어 본 기록')); m.log.append(e); m.follow(e) }
+  const x = G.ans[twin.id], y = G.ans[b.id], w = i => G.q.words[i], v = voice(twin), same = x.join() === y.join(), think = (p, t, mood) => m.say(p, t, null, mood, true); fx.back()
+  const other = G.votes.find(v => v.to === b && v.from !== twin)?.from   // 속으로 같이 의심하는 AI 하나
+  await think(twin, same ? v.doubtSame : x[0] === y[0] ? v.doubtNear(w(x[0])) : v.doubtOff(w(x[0]), w(y[0])), same ? '' : 'm')
+  if (other) await think(other, voice(other).doubt(b.no), 'm')
+  await think(b, voice(b).fresh)
+  await m.wait(700); const e = el('p', { className: 'turn' }, `사실 ${twin.no}번과 ${b.no}번은 둘 다 ${is_(twin.name)}. `, ...(D.self ? [`게임 문제 ${D.self.q}개를 한 주 뒤에 다시 물었더니, AI 답의 ${D.self.ago}%가 첫 이름부터 바뀌었어요. `, el('a', { href: `${B.base}self.html`, target: '_blank' }, '세어 본 기록')] : [])); m.log.append(e); m.follow(e)
 }
 
 async function meeting(late) {
